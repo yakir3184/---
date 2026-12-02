@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #1e4e8c;
+  --color-brand-dark: #153a69;
+  --color-accent: #f59e0b;
+  --font-sans: system-ui, -apple-system, "Segoe UI", "Rubik", "Heebo", Arial, sans-serif;
+}
+
+html, body {
+  background: #f1f5f9;
+  color: #0f172a;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* שדות קלט גדולים לנוחות בשטח; 16px מונע זום אוטומטי באייפון */
+input, select, textarea {
+  font-size: 16px;
+}
+
+@utility input {
+  @apply w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/20;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-base font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100;
+}
+@utility btn-primary { @apply btn bg-brand text-white shadow-sm active:bg-brand-dark; }
+@utility btn-secondary { @apply btn border border-slate-300 bg-white text-slate-800; }
+@utility btn-danger { @apply btn bg-red-600 text-white; }
+@utility btn-ghost { @apply btn bg-transparent text-brand; }
+
+@utility card { @apply rounded-2xl bg-white p-4 shadow-sm; }
+
+@utility chip {
+  @apply rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base font-medium text-slate-800 transition active:scale-[0.97];
+}
+@utility chip-on { @apply border-brand bg-brand text-white; }
+
+@utility label { @apply mb-1.5 block text-sm font-semibold text-slate-600; }
+
+@utility safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }

@@ -1,0 +1,160 @@
+export type Role = 'foreman' | 'pm' | 'admin';
+export type UserStatus = 'pending' | 'active' | 'rejected' | 'blocked';
+
+export interface Profile {
+  id: string;
+  full_name: string;
+  phone: string | null;
+  email: string | null;
+  role: Role;
+  status: UserStatus;
+  created_at: string;
+}
+
+export interface Site {
+  id: string;
+  name: string;
+  address: string | null;
+  city: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  status: 'active' | 'closed';
+  floors: string[];
+  elements: string[];
+  closed_at: string | null;
+}
+
+export interface SiteAccess {
+  id: string;
+  user_id: string;
+  site_id: string;
+  valid_from: string | null;
+  valid_until: string | null;
+}
+
+export interface ReportAccess {
+  id: string;
+  user_id: string;
+  site_id: string | null;
+  can_export: boolean;
+}
+
+export type FieldOption = string | { label: string; value: string | number };
+
+export interface FieldDef {
+  key: string;
+  label: string;
+  type: 'number' | 'text' | 'select' | 'time' | 'date' | 'element' | 'floor';
+  options?: FieldOption[];
+  unit?: string;
+  required?: boolean;
+  quantity?: boolean;
+  returned?: boolean;
+  show_if?: string;
+  remember?: boolean;
+  default?: string | number;
+  allow_other?: boolean;
+  optional_section?: string;
+  default_from?: 'supplier_unit';
+}
+
+export interface EventType {
+  key: string;
+  label: string;
+  icon: string | null;
+  section: string;
+  has_supplier: boolean;
+  supplier_required: boolean;
+  requires_doc: boolean;
+  doc_label: string;
+  qty_unit: string | null;
+  qty_unit_field: string | null;
+  qty_from_times: boolean;
+  fields: FieldDef[];
+  sort: number;
+  active: boolean;
+}
+
+export interface DaySection {
+  key: string;
+  label: string;
+  sort: number;
+  required: boolean;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  categories: string[];
+  default_unit: string | null;
+  phone: string | null;
+  active: boolean;
+  status: 'approved' | 'pending' | 'merged';
+  merged_into: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export type DocStatus = 'ok' | 'invalid' | 'missing_items' | 'returned';
+
+export interface EventRow {
+  id: string;
+  site_id: string;
+  work_date: string;
+  event_time: string;
+  type_key: string;
+  supplier_id: string | null;
+  data: Record<string, unknown>;
+  notes: string | null;
+  doc_required: boolean;
+  has_doc: boolean;
+  doc_number: string | null;
+  doc_signed_by: string | null;
+  doc_status: DocStatus | null;
+  is_late: boolean;
+  is_amended: boolean;
+  amendment_reason: string | null;
+  reported_by: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface Attachment {
+  id: string;
+  event_id: string;
+  site_id: string;
+  kind: 'doc' | 'photo';
+  storage_path: string;
+  mime: string | null;
+  created_at: string;
+}
+
+export interface DayClosure {
+  site_id: string;
+  work_date: string;
+  kind: 'closed' | 'site_closed';
+  site_closed_reason: string | null;
+  section_marks: Record<string, string>;
+  plan_tomorrow: string | null;
+  notes: string | null;
+  closed_by: string | null;
+  closed_at: string;
+}
+
+export interface Notification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  created_at: string;
+  read_at: string | null;
+}
+
+export const DOC_STATUS_LABELS: Record<DocStatus, string> = {
+  ok: 'תקין',
+  invalid: 'לא תקין',
+  missing_items: 'חסר',
+  returned: 'הוחזר',
+};
