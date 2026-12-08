@@ -1,7 +1,7 @@
 import type { EventRow, EventType, Site, Supplier } from './types';
 import { DOC_STATUS_LABELS } from './types';
 import { dayName, fmtDate, fmtTime } from './dates';
-import { eventDescription, eventQuantity, eventReturned } from './quantity';
+import { eventLines } from './quantity';
 
 export interface ReportRow {
   e: EventRow;
@@ -14,23 +14,28 @@ export interface ReportRow {
   returned: number | null;
 }
 
-export function buildRows(events: EventRow[], typeMap: Record<string, EventType>, sites: Site[], suppliers: Supplier[]): ReportRow[] {
+/** שורה לכל פריט / קבלן / כלי (או שורה אחת לאירוע). supplierFilter – רק שורות של ספק מסוים */
+export function buildRows(events: EventRow[], typeMap: Record<string, EventType>, sites: Site[], suppliers: Supplier[], supplierFilter?: string): ReportRow[] {
   const siteName = Object.fromEntries(sites.map((s) => [s.id, s.name]));
   const supName = Object.fromEntries(suppliers.map((s) => [s.id, s.name]));
-  return events.map((e) => {
+  const out: ReportRow[] = [];
+  for (const e of events) {
     const t = typeMap[e.type_key];
-    const { qty, unit } = eventQuantity(t, e);
-    return {
-      e,
-      site: siteName[e.site_id] || '',
-      supplier: e.supplier_id ? supName[e.supplier_id] || '(ספק לא ידוע)' : 'ללא ספק',
-      type: t?.label || e.type_key,
-      desc: eventDescription(t, e),
-      qty,
-      unit,
-      returned: eventReturned(t, e),
-    };
-  });
+    for (const l of eventLines(t, e, (id) => supName[id])) {
+      if (supplierFilter && l.supplier_id !== supplierFilter) continue;
+      out.push({
+        e,
+        site: siteName[e.site_id] || '',
+        supplier: l.supplier_id ? supName[l.supplier_id] || '(ספק לא ידוע)' : 'ללא ספק',
+        type: t?.label || e.type_key,
+        desc: l.desc,
+        qty: l.qty,
+        unit: l.unit,
+        returned: l.returned,
+      });
+    }
+  }
+  return out;
 }
 
 /** סכומים לפי יחידה: {'מ"ק': 120, 'ק"ג': 3400} */

@@ -74,11 +74,17 @@ await test('PM approves foreman with access to one site', async () => {
 });
 
 let concreteId;
-await test('foreman reports concrete in his site; missing doc flagged', async () => {
-  const sup = (await fm.from('suppliers').select('id,name').eq('name', 'רדימיקס').single()).data;
-  const { data, error } = await fm.from('events').insert({
+await test('concrete delivery note is optional; pump still requires one', async () => {
+  const c = await fm.from('events').insert({
     site_id: mohaliver.id, work_date: sql('select israel_today()'), type_key: 'concrete',
-    supplier_id: sup.id, data: { qty: 12, concrete_type: 'ב-30' }, notes: 'בדיקה',
+    data: { qty: 12, concrete_type: 'ב-30', aggregate: 'עד"ש', additives: ['זייפקס', 'מוסף מיוחד'], element: ['תקרה', 'עמודים'] },
+  }).select().single();
+  assert.ifError(c.error);
+  assert.equal(c.data.doc_required, false);
+  const sup = (await fm.from('suppliers').select('id,name').eq('name', 'אלמצרי').single()).data;
+  const { data, error } = await fm.from('events').insert({
+    site_id: mohaliver.id, work_date: sql('select israel_today()'), type_key: 'pump',
+    supplier_id: sup.id, data: { pumped_qty: 12 }, notes: 'בדיקה',
   }).select().single();
   assert.ifError(error);
   assert.equal(data.doc_required, true);
@@ -86,6 +92,26 @@ await test('foreman reports concrete in his site; missing doc flagged', async ()
   assert.equal(data.reported_by, fmId);
   assert.equal(data.is_late, false);
   concreteId = data.id;
+});
+
+await test('Sri Lanka worker cannot be reported twice on the same day', async () => {
+  await pm.from('site_access').insert({ user_id: fmId, site_id: alkalai.id });
+  const today = sql('select israel_today()');
+  let r = await fm.from('events').insert({ site_id: mohaliver.id, work_date: today, type_key: 'srilanka', data: { worker: 'גונה', start_time: '07:00', end_time: '16:30' } });
+  assert.ifError(r.error);
+  r = await fm.from('events').insert({ site_id: alkalai.id, work_date: today, type_key: 'srilanka', data: { worker: 'גונה', start_time: '07:00', end_time: '12:00' } });
+  assert.ok(r.error);
+  assert.match(r.error.message, /מוהליבר 3/);
+  r = await fm.from('events').insert({ site_id: alkalai.id, work_date: today, type_key: 'srilanka', data: { worker: 'טושרה', start_time: '07:00', end_time: '12:00' } });
+  assert.ifError(r.error);
+  await pm.from('site_access').delete().eq('user_id', fmId).eq('site_id', alkalai.id);
+});
+
+await test('crane operator suppliers: only אבו יחיא; trucks: no אמסיס', async () => {
+  const { data } = await pm.from('suppliers').select('name,categories');
+  const op = data.filter((s) => s.categories.includes('crane_operator')).map((s) => s.name);
+  assert.deepEqual(op, ['אבו יחיא']);
+  assert.ok(!data.find((s) => s.name === 'אמסיס').categories.includes('trucks'));
 });
 
 await test('foreman cannot report in another site', async () => {
@@ -126,9 +152,9 @@ await test('close day after marking all empty sections, then day is locked', asy
   const marks = { progress: 'none', manpower: 'none', rebar: 'none', supply: 'none', containers: 'none', cranes: 'none', services: 'none', inspections: 'none', exceptions: 'none' };
   let r = await fm.rpc('close_day', { p_site: mohaliver.id, p_date: sql('select israel_today()'), p_marks: marks, p_plan: 'יציקת תקרה', p_notes: '' });
   assert.ifError(r.error);
-  r = await fm.from('events').update({ data: { qty: 13 } }).eq('id', concreteId);
+  r = await fm.from('events').update({ data: { pumped_qty: 13 } }).eq('id', concreteId);
   assert.ok(r.error, 'edit without reason should fail');
-  r = await fm.from('events').update({ data: { qty: 13 }, amendment_reason: 'טעות בהקלדה' }).eq('id', concreteId).select().single();
+  r = await fm.from('events').update({ data: { pumped_qty: 13 }, amendment_reason: 'טעות בהקלדה' }).eq('id', concreteId).select().single();
   assert.ifError(r.error);
   assert.equal(r.data.is_amended, true);
   r = await fm.from('events').update({ doc_number: '12345' }).eq('id', concreteId);

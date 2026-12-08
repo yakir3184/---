@@ -1,5 +1,5 @@
 // סיכומים לפי קטגוריה – לכל אתר ולכל טווח תאריכים
-import { hoursBetween } from './dates';
+import { dayName, hoursBetween } from './dates';
 import type { DayClosure, EventRow, Incident } from './types';
 
 export interface SummaryTable {
@@ -9,6 +9,8 @@ export interface SummaryTable {
   columns: string[];
   rows: (string | number)[][];
   total?: (string | number)[];
+  /** הסבר קצר מתחת לטבלה */
+  note?: string;
 }
 
 const n = (v: unknown): number => {
@@ -42,6 +44,17 @@ function totals(rows: (string | number)[][], labelCols: number): (string | numbe
   return t;
 }
 
+const rowsOf = (v: unknown): Record<string, unknown>[] =>
+  Array.isArray(v) ? (v.filter((x) => x && typeof x === 'object') as Record<string, unknown>[]) : [];
+
+/** מינימום שעות לעגורנאי: שישי 8, שאר הימים 10 (שבת – בלי מינימום) */
+export function craneOperatorMinHours(date: string): number {
+  const d = dayName(date);
+  if (d === 'שישי') return 8;
+  if (d === 'שבת') return 0;
+  return 10;
+}
+
 /** מספר ימים שונים (אתר+תאריך) שבהם היה אירוע */
 const dayKey = (e: EventRow) => `${e.site_id}|${e.work_date}`;
 
@@ -71,24 +84,26 @@ export function buildSummary(
 
   const samples = of('concrete_sample');
   if (samples.length) {
-    const rows = toRows(sumBy(samples, (e) => supName(e.supplier_id), [() => 1, (e) => n(e.data.samples)]));
-    tables.push({ key: 'samples', title: 'דגימות בטון', icon: '🧪', columns: ['מעבדה', 'פעמים', 'דגימות'], rows, total: totals(rows, 1) });
+    const notTaken = (e: EventRow) => e.data.taken === 'לא נלקחה דגימה';
+    const rows = toRows(sumBy(samples, (e) => supName(e.supplier_id),
+      [(e) => (notTaken(e) ? 0 : 1), (e) => n(e.data.samples), (e) => (notTaken(e) ? 1 : 0)]));
+    tables.push({ key: 'samples', title: 'דגימות בטון', icon: '🧪', columns: ['מעבדה', 'פעמים', 'דגימות', 'לא נלקחה'], rows, total: totals(rows, 1) });
   }
 
   const rebar = of('rebar');
   if (rebar.length) {
-    const rows = toRows(sumBy(rebar, (e) => supName(e.supplier_id), [
-      (e) => n(e.data.ribbed_kg) + n(e.data.mesh_kg) + n(e.data.stirrups_kg) + n(e.data.chairs_kg),
-      (e) => n(e.data.ribbed_kg), (e) => n(e.data.mesh_kg), (e) => n(e.data.stirrups_kg), (e) => n(e.data.chairs_kg),
-      (e) => n(e.data.returned_kg),
-    ]));
-    tables.push({ key: 'rebar', title: 'ברזל בק"ג', icon: '🔩', columns: ['ספק', 'סה"כ', 'מצולע', 'רשתות', 'חישוקים', 'כיסאות', 'הוחזר'], rows, total: totals(rows, 1) });
+    // משקל לפי תעודה (דיווחים ישנים: סכום ארבעת השדות הקודמים)
+    const kg = (e: EventRow) => n(e.data.weight_kg) || n(e.data.ribbed_kg) + n(e.data.mesh_kg) + n(e.data.stirrups_kg) + n(e.data.chairs_kg);
+    const rows = toRows(sumBy(rebar, (e) => supName(e.supplier_id), [kg, () => 1, (e) => n(e.data.returned_kg)]));
+    tables.push({ key: 'rebar', title: 'ברזל בק"ג', icon: '🔩', columns: ['ספק', 'ק"ג לפי תעודות', 'אספקות', 'הוחזר'], rows, total: totals(rows, 1) });
   }
 
   const supply = of('supply');
   if (supply.length) {
-    const rows = toRows(sumBy(supply, (e) => `${supName(e.supplier_id)}|${String(e.data.unit || '—')}`, [(e) => n(e.data.qty), () => 1]), true);
-    tables.push({ key: 'supply', title: 'אספקת חומרים', icon: '📦', columns: ['ספק', 'יחידה', 'כמות', 'אספקות'], rows });
+    const lines = supply.flatMap((e) => (Array.isArray(e.data.items) ? rowsOf(e.data.items) : [{ item: e.data.items, qty: e.data.qty, unit: e.data.unit }]).map((r) => ({ e, r })));
+    const rows = toRows(sumBy(lines, ({ e, r }) => `${supName(e.supplier_id)}|${String(r.item || '—')}|${String(r.unit || '—')}`,
+      [({ r }) => n(r.qty), () => 1]), true);
+    tables.push({ key: 'supply', title: 'אספקת חומרים', icon: '📦', columns: ['ספק', 'פריט', 'יחידה', 'כמות', 'פעמים'], rows });
   }
 
   const cont = of('container');
@@ -99,44 +114,65 @@ export function buildSummary(
 
   const trucks = of('trucks');
   if (trucks.length) {
-    const rows = toRows(sumBy(trucks, (e) => `${String(e.data.destination || '—')}|${supName(e.supplier_id)}`, [(e) => n(e.data.count)]), true);
-    tables.push({ key: 'trucks', title: 'משאיות עפר / פסולת', icon: '🚛', columns: ['יעד', 'ספק', 'משאיות'], rows, total: totals(rows, 2) });
+    const rows = toRows(sumBy(trucks, (e) => `${String(e.data.disposal_type || '—')}|${String(e.data.destination || '—')}|${supName(e.supplier_id)}`, [(e) => n(e.data.count)]), true);
+    tables.push({ key: 'trucks', title: 'משאיות עפר / פסולת', icon: '🚛', columns: ['סוג פינוי', 'יעד', 'ספק', 'משאיות'], rows, total: totals(rows, 3) });
   }
 
   const op = of('crane_operator');
   if (op.length) {
-    const byName = new Map<string, { days: Set<string>; hours: number }>();
+    // שעות לחיוב: ראשון–חמישי מינימום 10, שישי מינימום 8. מעבר לזה – שעות נוספות
+    const byName = new Map<string, { days: Set<string>; actual: number; billed: number; overtime: number }>();
+    const perDay = new Map<string, { name: string; date: string; hours: number }>();
     for (const e of op) {
-      const k = String(e.data.operator_name || '—');
-      const x = byName.get(k) || { days: new Set<string>(), hours: 0 };
-      x.days.add(dayKey(e));
+      const name = String(e.data.operator_name || '—');
+      const k = `${name}|${e.work_date}`;
+      const x = perDay.get(k) || { name, date: e.work_date, hours: 0 };
       x.hours += hoursBetween(e.data.start_time, e.data.end_time) || 0;
-      byName.set(k, x);
+      perDay.set(k, x);
+      const y = byName.get(name) || { days: new Set<string>(), actual: 0, billed: 0, overtime: 0 };
+      y.days.add(dayKey(e));
+      byName.set(name, y);
     }
-    const rows = [...byName.entries()].map(([k, v]) => [k, v.days.size, r2(v.hours)] as (string | number)[]);
-    tables.push({ key: 'crane_operator', title: 'עגורנאי – ימים ושעות', icon: '👷', columns: ['עגורנאי', 'ימים', 'שעות'], rows, total: totals(rows, 1) });
+    for (const d of perDay.values()) {
+      const min = craneOperatorMinHours(d.date);
+      const y = byName.get(d.name)!;
+      y.actual += d.hours;
+      y.billed += Math.max(d.hours, min);
+      y.overtime += Math.max(0, d.hours - min);
+    }
+    const rows = [...byName.entries()].map(([k, v]) => [k, v.days.size, r2(v.actual), r2(v.billed), r2(v.overtime)] as (string | number)[]);
+    tables.push({
+      key: 'crane_operator', title: 'עגורנאי – ימים ושעות לחיוב', icon: '👷',
+      columns: ['עגורנאי', 'ימים', 'שעות בפועל', 'שעות לחיוב', 'מתוכן נוספות'], rows, total: totals(rows, 1),
+      note: 'ראשון–חמישי: מינימום 10 שעות ליום. שישי: מינימום 8. כל מה שמעבר – שעות נוספות.',
+    });
   }
 
   const crane = of('mobile_crane');
   if (crane.length) {
-    const byT = new Map<string, { days: Set<string>; hours: number; count: number }>();
-    for (const e of crane) {
-      const k = `${String(e.data.tonnage || '—')}|${supName(e.supplier_id)}`;
-      const x = byT.get(k) || { days: new Set<string>(), hours: 0, count: 0 };
-      x.days.add(dayKey(e));
-      x.hours += n(e.data.hours);
-      x.count++;
-      byT.set(k, x);
+    // לא סה"כ שעות – כמה פעמים הגיע, וכמה שעות / יום עבודה בכל פעם
+    const byT = new Map<string, string[]>();
+    for (const e of [...crane].sort((a, b) => a.work_date.localeCompare(b.work_date))) {
+      const k = `${supName(e.supplier_id)}|${String(e.data.tonnage || '—')}`;
+      const list = byT.get(k) || [];
+      const h = hoursBetween(e.data.start_time, e.data.end_time);
+      const d = e.work_date.slice(8, 10) + '.' + e.work_date.slice(5, 7);
+      list.push(`${d}: ${e.data.mode === 'יום עבודה' ? 'יום עבודה' : h !== null ? `${r2(h)} ש׳` : n(e.data.hours) ? `${n(e.data.hours)} ש׳` : '—'}`);
+      byT.set(k, list);
     }
-    const rows = [...byT.entries()].map(([k, v]) => [...k.split('|'), v.days.size, v.count, r2(v.hours)] as (string | number)[]);
-    tables.push({ key: 'mobile_crane', title: 'מנוף נייד – ימים לפי טונז׳', icon: '🏗️', columns: ['טונז׳', 'ספק', 'ימים', 'הזמנות', 'שעות'], rows, total: totals(rows, 2) });
+    const rows = [...byT.entries()].map(([k, v]) => [...k.split('|'), v.length, v.join(' · ')] as (string | number)[]);
+    tables.push({ key: 'mobile_crane', title: 'מנוף נייד – הגעות', icon: '🏗️', columns: ['ספק', 'טונז׳', 'הגעות', 'פירוט'], rows });
   }
 
   const earth = of('earthworks');
   if (earth.length) {
-    const rows = toRows(sumBy(earth, (e) => `${String(e.data.machine || '—')}|${supName(e.supplier_id)}`,
-      [(e) => n(e.data.days), (e) => n(e.data.hours)]), true);
-    tables.push({ key: 'earthworks', title: 'כלי עפר', icon: '🚜', columns: ['כלי', 'ספק', 'ימים', 'שעות'], rows, total: totals(rows, 2) });
+    const days: Record<string, number> = { 'יום מלא': 1, 'חצי יום': 0.5 };
+    const lines = earth.flatMap((e) => (Array.isArray(e.data.machines) ? rowsOf(e.data.machines) : [e.data]).map((r) => ({ e, r })));
+    const rows = toRows(sumBy(lines, ({ e, r }) => `${String(r.machine || '—')}|${supName(e.supplier_id)}`, [
+      ({ r }) => days[String(r.duration)] ?? n(r.days),
+      ({ r }) => (r.duration === 'לפי שעות' || !r.duration ? n(r.hours) : 0),
+    ]), true);
+    tables.push({ key: 'earthworks', title: 'כלי צמ"ה', icon: '🚜', columns: ['כלי', 'ספק', 'ימים', 'שעות'], rows, total: totals(rows, 2) });
   }
 
   const drill = of('drilling');
@@ -167,8 +203,24 @@ export function buildSummary(
 
   const man = of('manpower');
   if (man.length) {
-    const rows = toRows(sumBy(man, (e) => `${String(e.data.trade || '—')}|${supName(e.supplier_id)}`, [(e) => n(e.data.workers)]), true);
-    tables.push({ key: 'manpower', title: 'כוח אדם (ימי עבודה)', icon: '👥', columns: ['מקצוע', 'קבלן', 'ימי עובד'], rows, total: totals(rows, 2) });
+    const lines = man.flatMap((e) => (Array.isArray(e.data.contractors) ? rowsOf(e.data.contractors) : [{ ...e.data, supplier_id: e.supplier_id }]).map((r) => ({ e, r })));
+    const rows = toRows(sumBy(lines, ({ r }) => `${supName(typeof r.supplier_id === 'string' ? r.supplier_id : null)}|${String(r.trade || '—')}`,
+      [({ r }) => n(r.workers), () => 1]), true);
+    tables.push({ key: 'manpower', title: 'קבלני משנה (ימי עובד)', icon: '👥', columns: ['קבלן', 'מקצוע', 'ימי עובד', 'ימי עבודה'], rows, total: totals(rows, 2) });
+  }
+
+  const sri = of('srilanka');
+  if (sri.length) {
+    const byW = new Map<string, { days: Set<string>; hours: number }>();
+    for (const e of sri) {
+      const k = String(e.data.worker || '—');
+      const x = byW.get(k) || { days: new Set<string>(), hours: 0 };
+      x.days.add(e.work_date);
+      x.hours += hoursBetween(e.data.start_time, e.data.end_time) || 0;
+      byW.set(k, x);
+    }
+    const rows = [...byW.entries()].map(([k, v]) => [k, v.days.size, r2(v.hours)] as (string | number)[]);
+    tables.push({ key: 'srilanka', title: 'סרי לנקה – שעות', icon: '🧑‍🔧', columns: ['עובד', 'ימים', 'שעות'], rows, total: totals(rows, 1) });
   }
 
   if (incidents.length) {

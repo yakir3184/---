@@ -2,41 +2,119 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { FieldDef, FieldOption, Site, Supplier } from '@/lib/types';
-import { optionLabel, optionValue } from '@/lib/quantity';
+import { isVisible, optionLabel, optionValue } from '@/lib/quantity';
 import { findSimilar } from '@/lib/fuzzy';
 import type { PendingFile } from '@/lib/files';
 import { toPending } from '@/lib/files';
 
-// ---------- כפתורי בחירה ----------
+// ---------- כפתורי בחירה (אחת או כמה) ----------
 export function Chips({
-  options, value, onChange, allowOther,
+  options, value, onChange, allowOther, multi, otherLabel,
 }: {
   options: FieldOption[];
   value: unknown;
-  onChange: (v: string | number | null) => void;
+  onChange: (v: unknown) => void;
   allowOther?: boolean;
+  multi?: boolean;
+  otherLabel?: string;
 }) {
-  const known = options.some((o) => String(optionValue(o)) === String(value ?? ''));
-  const [other, setOther] = useState(!known && value !== undefined && value !== null && value !== '');
+  const known = (x: unknown) => options.some((o) => String(optionValue(o)) === String(x));
+  const list: unknown[] = multi ? (Array.isArray(value) ? value : value ? [value] : []) : [];
+  const customs = multi ? list.filter((x) => !known(x)) : [];
+  const [other, setOther] = useState(!multi && value !== undefined && value !== null && value !== '' && !known(value));
+  const [draft, setDraft] = useState('');
+
+  const toggle = (v: string | number) => {
+    if (!multi) { setOther(false); onChange(String(v) === String(value ?? '') ? null : v); return; }
+    const on = list.some((x) => String(x) === String(v));
+    const next = on ? list.filter((x) => String(x) !== String(v)) : [...list, v];
+    onChange(next.length ? next : null);
+  };
+  const addCustom = () => {
+    const v = draft.trim();
+    if (v && !list.some((x) => String(x) === v)) onChange([...list, v]);
+    setDraft('');
+    setOther(false);
+  };
+
   return (
     <div className="flex flex-wrap gap-2">
       {options.map((o) => {
         const v = optionValue(o);
-        const on = String(v) === String(value ?? '') && !other;
+        const on = multi ? list.some((x) => String(x) === String(v)) : String(v) === String(value ?? '') && !other;
         return (
-          <button type="button" key={String(v)} className={`chip ${on ? 'chip-on' : ''}`}
-            onClick={() => { setOther(false); onChange(on ? null : v); }}>
-            {optionLabel(o)}
+          <button type="button" key={String(v)} className={`chip ${on ? 'chip-on' : ''}`} onClick={() => toggle(v)}>
+            {multi && on ? '✓ ' : ''}{optionLabel(o)}
           </button>
         );
       })}
+      {customs.map((c) => (
+        <button type="button" key={String(c)} className="chip chip-on" onClick={() => toggle(c as string)}>✓ {String(c)}</button>
+      ))}
       {allowOther && (
         other ? (
-          <input autoFocus className="input w-40 py-2" placeholder="הקלד…" value={known ? '' : String(value ?? '')}
-            onChange={(e) => onChange(e.target.value)} />
+          multi ? (
+            <span className="flex gap-1">
+              <input autoFocus className="input w-36 py-2" placeholder="הקלד…" value={draft} onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} />
+              <button type="button" className="chip" onClick={addCustom}>הוסף</button>
+            </span>
+          ) : (
+            <input autoFocus className="input w-40 py-2" placeholder="הקלד…" value={known(value) ? '' : String(value ?? '')}
+              onChange={(e) => onChange(e.target.value)} />
+          )
         ) : (
-          <button type="button" className="chip text-slate-500" onClick={() => { setOther(true); onChange(null); }}>אחר…</button>
+          <button type="button" className="chip text-slate-500" onClick={() => { setOther(true); if (!multi) onChange(null); }}>
+            {otherLabel || 'אחר…'}
+          </button>
         )
+      )}
+    </div>
+  );
+}
+
+// ---------- רשימה נפתחת עם סימון (לרשימות ארוכות) ----------
+export function CheckList({
+  options, value, onChange, allowOther,
+}: {
+  options: FieldOption[];
+  value: unknown;
+  onChange: (v: unknown) => void;
+  allowOther?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const list: unknown[] = Array.isArray(value) ? value : value ? [value] : [];
+  const all = [...options.map((o) => ({ v: optionValue(o), l: optionLabel(o) })),
+    ...list.filter((x) => !options.some((o) => String(optionValue(o)) === String(x))).map((x) => ({ v: x as string, l: String(x) }))];
+  const toggle = (v: unknown) => {
+    const on = list.some((x) => String(x) === String(v));
+    const next = on ? list.filter((x) => String(x) !== String(v)) : [...list, v];
+    onChange(next.length ? next : null);
+  };
+  return (
+    <div className="rounded-xl border border-slate-300 bg-white">
+      <button type="button" className="flex w-full items-center justify-between px-4 py-3 text-right" onClick={() => setOpen(!open)}>
+        <span className={list.length ? 'font-semibold' : 'text-slate-400'}>{list.length ? list.map(String).join(', ') : 'לחץ לבחירה…'}</span>
+        <span className="text-slate-400">{open ? '▲' : '▼'}</span>
+      </button>
+      {open && (
+        <div className="max-h-72 overflow-y-auto border-t px-2 py-1">
+          {all.map(({ v, l }) => (
+            <label key={String(v)} className="flex items-center gap-3 rounded-lg px-2 py-2.5 active:bg-slate-50">
+              <input type="checkbox" className="h-5 w-5 accent-brand" checked={list.some((x) => String(x) === String(v))} onChange={() => toggle(v)} />
+              <span>{l}</span>
+            </label>
+          ))}
+          {allowOther && (
+            <div className="flex gap-2 p-2">
+              <input className="input py-2" placeholder="אחר… הקלד" value={draft} onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (draft.trim()) { toggle(draft.trim()); setDraft(''); } } }} />
+              <button type="button" className="btn-secondary px-3 py-2" onClick={() => { if (draft.trim()) { toggle(draft.trim()); setDraft(''); } }}>הוסף</button>
+            </div>
+          )}
+          <button type="button" className="btn-ghost w-full py-2" onClick={() => setOpen(false)}>סיום</button>
+        </div>
       )}
     </div>
   );
@@ -44,14 +122,21 @@ export function Chips({
 
 // ---------- שדה בטופס לפי ההגדרה ----------
 export function FieldInput({
-  f, value, onChange, site,
+  f, value, onChange, site, suppliers, newRow,
 }: {
   f: FieldDef;
   value: unknown;
   onChange: (v: unknown) => void;
   site?: Site;
+  suppliers?: Supplier[];
+  /** ערכי ברירת מחדל לשורה חדשה בקבוצה */
+  newRow?: () => Record<string, unknown>;
 }) {
   let input: React.ReactNode;
+  const choose = (options: FieldOption[], allowOther?: boolean) =>
+    f.display === 'list'
+      ? <CheckList options={options} value={value} onChange={onChange} allowOther={allowOther} />
+      : <Chips options={options} value={value} onChange={onChange} allowOther={allowOther} multi={f.multi} otherLabel={f.other_label} />;
   switch (f.type) {
     case 'number':
       input = (
@@ -67,13 +152,19 @@ export function FieldInput({
       );
       break;
     case 'select':
-      input = <Chips options={f.options || []} value={value} onChange={onChange} allowOther={f.allow_other} />;
+      input = choose(f.options || [], f.allow_other);
       break;
     case 'element':
-      input = <Chips options={site?.elements || []} value={value} onChange={onChange} allowOther />;
+      input = choose(site?.elements || [], true);
       break;
     case 'floor':
-      input = <Chips options={site?.floors || []} value={value} onChange={onChange} allowOther />;
+      input = choose([...(site?.floors || []), ...(f.extra_options || [])], true);
+      break;
+    case 'supplier':
+      input = <RowSupplier category={f.category || ''} suppliers={suppliers || []} value={value} onChange={onChange} />;
+      break;
+    case 'group':
+      input = <GroupInput f={f} value={value} onChange={onChange} site={site} suppliers={suppliers} newRow={newRow} />;
       break;
     case 'time':
       input = <input className="input" type="time" dir="ltr" value={String(value ?? '')} onChange={(e) => onChange(e.target.value || null)} />;
@@ -88,6 +179,88 @@ export function FieldInput({
     <div>
       <label className="label">{f.label}{f.required && <span className="text-red-500"> *</span>}</label>
       {input}
+    </div>
+  );
+}
+
+// ---------- קבוצה: כמה שורות באותו דיווח ----------
+export function GroupInput({
+  f, value, onChange, site, suppliers, newRow,
+}: {
+  f: FieldDef;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  site?: Site;
+  suppliers?: Supplier[];
+  newRow?: () => Record<string, unknown>;
+}) {
+  const rows: Record<string, unknown>[] = Array.isArray(value) && value.length ? value : [newRow ? newRow() : {}];
+  useEffect(() => {
+    if (!Array.isArray(value) || !value.length) onChange(rows);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const setRow = (i: number, key: string, v: unknown) => {
+    const next = rows.map((r, j) => (j === i ? { ...r, [key]: v } : r));
+    onChange(next);
+  };
+  return (
+    <div className="space-y-3">
+      {rows.map((r, i) => (
+        <div key={i} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold text-slate-600">{f.row_label || 'שורה'} {i + 1}</span>
+            {rows.length > 1 && (
+              <button type="button" className="text-sm text-red-600" onClick={() => onChange(rows.filter((_, j) => j !== i))}>✕ הסר</button>
+            )}
+          </div>
+          {(f.fields || []).filter((sf) => isVisible(sf, r)).map((sf) => (
+            <FieldInput key={sf.key} f={sf} site={site} suppliers={suppliers} value={r[sf.key]} onChange={(v) => setRow(i, sf.key, v)} />
+          ))}
+        </div>
+      ))}
+      <button type="button" className="btn-secondary w-full border-dashed" onClick={() => onChange([...rows, newRow ? newRow() : {}])}>
+        {f.add_label || '＋ הוסף'}
+      </button>
+    </div>
+  );
+}
+
+// ---------- ספק בתוך שורה (לדוגמה: קבלן משנה) ----------
+export function RowSupplier({
+  category, suppliers, value, onChange,
+}: {
+  category: string;
+  suppliers: Supplier[];
+  value: unknown;
+  onChange: (v: unknown) => void;
+}) {
+  const list = suppliers.filter((s) => s.active && s.status !== 'merged' && s.categories.includes(category))
+    .sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  const isNew = !!value && typeof value === 'object' && 'newName' in (value as object);
+  const newName = isNew ? String((value as { newName: string }).newName) : '';
+  const similar = newName.trim().length >= 2 ? findSimilar(newName, suppliers.filter((s) => s.status !== 'merged')) : [];
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {list.map((s) => (
+          <button type="button" key={s.id} className={`chip ${value === s.id ? 'chip-on' : ''}`} onClick={() => onChange(value === s.id ? null : s.id)}>
+            {s.name}{s.status === 'pending' && ' ⏳'}
+          </button>
+        ))}
+        {!isNew && <button type="button" className="chip border-dashed text-slate-600" onClick={() => onChange({ newName: '' })}>＋ אחר – הקלד שם</button>}
+      </div>
+      {isNew && (
+        <div className="space-y-2">
+          <input autoFocus className="input" placeholder="שם הקבלן" value={newName} onChange={(e) => onChange({ newName: e.target.value })} />
+          {similar.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-2 text-sm">
+              <span className="font-semibold text-amber-800">התכוונת ל…?</span>
+              {similar.map((s) => <button type="button" key={s.id} className="chip py-1.5" onClick={() => onChange(s.id)}>{s.name}</button>)}
+            </div>
+          )}
+          <button type="button" className="text-sm text-slate-500 underline" onClick={() => onChange(null)}>ביטול</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -129,7 +302,7 @@ export function SupplierPicker({
       <div className="flex flex-wrap gap-2">
         {relevant.map((s) => (
           <button type="button" key={s.id} className={`chip ${selectedId === s.id ? 'chip-on' : ''}`}
-            onClick={() => { setTyping(false); onChange(selectedId === s.id ? null : { id: s.id }); }}>
+            onClick={() => { setTyping(false); onChange({ id: s.id }); }}>
             {s.name}{s.status === 'pending' && ' ⏳'}
           </button>
         ))}

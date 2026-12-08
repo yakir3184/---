@@ -120,6 +120,7 @@ export default function SummaryPage() {
                       )}
                     </tbody>
                   </table>
+                  {t.note && <p className="mt-2 text-xs text-slate-500">{t.note}</p>}
                 </div>
               ))}
             </>

@@ -106,7 +106,7 @@ function EventPage() {
       <div className="card space-y-2">
         {supplier && <Row label="ספק" value={<>{supplier.name} {supplier.status === 'pending' && <Badge color="amber">ממתין לאישור</Badge>}</>} />}
         {qty !== null && <Row label="כמות" value={<b>{fmtQty(qty)} {unit}</b>} />}
-        {eventDetails(type, e).map((d) => <Row key={d.label} label={d.label} value={d.value} />)}
+        {eventDetails(type, e, (id) => suppliers.find((s) => s.id === id)?.name).map((d) => <Row key={d.label} label={d.label} value={d.value} />)}
         {e.notes && <Row label="הערות" value={e.notes} />}
         <Row label="דיווח" value={`${people[e.reported_by] || ''} · ${fmtDateTime(e.created_at)}`} />
         <div className="flex flex-wrap gap-1 pt-1">
@@ -115,7 +115,7 @@ function EventPage() {
         </div>
       </div>
 
-      {e.type_key === 'concrete_sample' && !e.deleted_at && (
+      {e.type_key === 'concrete_sample' && !e.deleted_at && e.data.taken !== 'לא נלקחה דגימה' && (
         <div className="card space-y-2">
           <h2 className="font-bold">🧪 תוצאות בדיקה</h2>
           <SampleResultsBox e={e} results={samples} canEdit={canReport(e.site_id)} onChanged={load} />

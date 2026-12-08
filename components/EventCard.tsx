@@ -5,6 +5,7 @@ import type { EventRow, EventType, Supplier } from '@/lib/types';
 import { eventDescription, eventQuantity, eventReturned, fmtQty } from '@/lib/quantity';
 import { fmtDate, fmtTime } from '@/lib/dates';
 import { Badge } from './ui';
+import { useSession } from '@/lib/session';
 
 export function EventCard({
   e, type, supplier, reporter, showDate,
@@ -17,7 +18,8 @@ export function EventCard({
 }) {
   const { qty, unit } = eventQuantity(type, e);
   const returned = eventReturned(type, e);
-  const desc = eventDescription(type, e);
+  const { suppliers } = useSession();
+  const desc = eventDescription(type, e, (id) => suppliers.find((s) => s.id === id)?.name);
   return (
     <Link href={`/event/?id=${e.id}`} className="card flex gap-3 py-3 active:bg-slate-50">
       <div className="text-2xl leading-8">{type?.icon || '•'}</div>

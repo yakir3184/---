@@ -103,6 +103,64 @@ try {
   await fm.getByText('ספק חדש – ממתין לאישור').waitFor();
   console.log('✔ free-text supplier saved immediately as pending');
 
+  // ---------- אספקה: כמה פריטים בדיווח אחד ----------
+  await fm.getByRole('link', { name: /אספקת חומרים/ }).click();
+  await fm.getByRole('button', { name: 'סרסור' }).click();
+  await fm.locator('input:not([inputmode]):not([type])').first().fill('בלוק פומיס');
+  await fm.locator('input[inputmode=decimal]').first().fill('2');
+  await fm.getByRole('button', { name: 'משטחים' }).first().click();
+  await fm.getByRole('button', { name: '＋ פריט נוסף' }).click();
+  await fm.locator('input:not([inputmode]):not([type])').nth(1).fill('שומשום');
+  await fm.locator('input[inputmode=decimal]').nth(1).fill('4');
+  await fm.getByRole('button', { name: 'בלות' }).nth(1).click();
+  await shot(fm, 'supply-two-items');
+  fm.once('dialog', (d) => d.accept());
+  await fm.getByRole('button', { name: 'שמור דיווח' }).click();
+  await fm.getByText(/בלוק פומיס · 2 משטחים/).waitFor();
+  console.log('✔ supply: two items in one report');
+
+  // ---------- קבלני משנה: כמה קבלנים בדיווח אחד ----------
+  await fm.getByRole('link', { name: /קבלני משנה/ }).click();
+  await fm.getByRole('button', { name: 'דוראר' }).first().click();
+  await fm.locator('input[inputmode=decimal]').first().fill('5');
+  await fm.getByRole('button', { name: '＋ קבלן נוסף' }).click();
+  await fm.getByRole('button', { name: 'נאיף' }).nth(1).click();
+  await fm.locator('input[inputmode=decimal]').nth(1).fill('3');
+  await shot(fm, 'subcontractors');
+  await fm.getByRole('button', { name: 'שמור דיווח' }).click();
+  await fm.getByText(/דוראר · 5 עובדים/).waitFor();
+  console.log('✔ subcontractors: two contractors in one report');
+
+  // ---------- כלי צמ"ה: פטיש רק למיני, מטאטא רק לבובקט ----------
+  await fm.getByRole('link', { name: /כלי צמ"ה/ }).click();
+  await fm.getByRole('button', { name: 'מצרפי' }).click();
+  await fm.getByRole('button', { name: 'מיני קטן' }).click();
+  await fm.getByRole('button', { name: 'פטיש' }).waitFor();
+  assert.equal(await fm.getByRole('button', { name: 'מטאטא' }).count(), 0);
+  await fm.getByRole('button', { name: 'פטיש' }).click();
+  await fm.getByRole('button', { name: '＋ כלי נוסף' }).click();
+  await fm.getByRole('button', { name: 'בובקט זחל' }).nth(1).click();
+  await fm.getByRole('button', { name: 'מטאטא' }).waitFor();
+  assert.equal(await fm.getByRole('button', { name: 'פטיש' }).count(), 1);
+  await fm.getByRole('button', { name: 'חצי יום' }).nth(1).click();
+  await shot(fm, 'equipment');
+  fm.once('dialog', (d) => d.accept());
+  await fm.getByRole('button', { name: 'שמור דיווח' }).click();
+  await fm.getByText(/מיני קטן · פטיש/).waitFor();
+  console.log('✔ equipment: several machines, hammer/broom only with the right machine');
+
+  // ---------- סרי לנקה: לא לפני 07:00, סיום מעוגל לרבע שעה ----------
+  await fm.getByRole('link', { name: /סרי לנקה/ }).click();
+  await fm.getByRole('button', { name: 'גונה' }).click();
+  await fm.locator('input[type=time]').nth(0).fill('06:40');
+  await fm.locator('input[type=time]').nth(1).fill('15:25');
+  await shot(fm, 'srilanka');
+  await fm.getByRole('button', { name: 'שמור דיווח' }).click();
+  await fm.getByText(/גונה/).first().waitFor();
+  const sri = sql(`select data->>'start_time' || '-' || (data->>'end_time') || '-' || (data->>'end_time_actual') from events where type_key='srilanka' order by created_at desc limit 1`);
+  assert.equal(sri, '07:00-15:30-15:25');
+  console.log('✔ Sri Lanka hours: 06:40 counted as 07:00, 15:25 rounded to 15:30');
+
   // ---------- סגירת יום ----------
   await fm.getByRole('link', { name: /סגירת יום/ }).click();
   await fm.getByText('לטפל או לאשר במודע').waitFor();
@@ -138,7 +196,9 @@ try {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(xlsx);
   const names = wb.worksheets.map((w) => w.name);
-  assert.ok(names.includes('רדימיקס') && names.includes('אלמצרי'), names.join(','));
+  assert.ok(names.includes('רדימיקס') && names.includes('אלמצרי') && names.includes('דוראר') && names.includes('נאיף'), names.join(','));
+  const sarsur = wb.getWorksheet('סרסור').getSheetValues().filter((r) => r && (r[7] === 'בלוק פומיס' || r[7] === 'שומשום'));
+  assert.equal(sarsur.length, 2, 'each supply item is its own row');
   const ws = wb.getWorksheet('רדימיקס');
   assert.equal(ws.views[0].rightToLeft, true);
   const totalRow = ws.getSheetValues().find((r) => r && r[1] === 'סה"כ');

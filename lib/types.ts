@@ -41,21 +41,47 @@ export interface ReportAccess {
 
 export type FieldOption = string | { label: string; value: string | number };
 
+export type ShowIf = string | { field: string; in: (string | number)[] };
+
 export interface FieldDef {
   key: string;
   label: string;
-  type: 'number' | 'text' | 'select' | 'time' | 'date' | 'element' | 'floor';
+  type: 'number' | 'text' | 'select' | 'time' | 'date' | 'element' | 'floor' | 'group' | 'supplier';
   options?: FieldOption[];
   unit?: string;
   required?: boolean;
   quantity?: boolean;
   returned?: boolean;
-  show_if?: string;
+  show_if?: ShowIf;
   remember?: boolean;
   default?: string | number;
   allow_other?: boolean;
+  other_label?: string;
   optional_section?: string;
   default_from?: 'supplier_unit';
+  /** בחירה מרובה – הערך נשמר כרשימה */
+  multi?: boolean;
+  /** רשימה נפתחת במקום כפתורים */
+  display?: 'list';
+  /** אפשרויות נוספות לשדה קומה/מפלס */
+  extra_options?: string[];
+  /** שדה קבוצה: השדות של כל שורה */
+  fields?: FieldDef[];
+  add_label?: string;
+  row_label?: string;
+  /** כל שורה בקבוצה היא שורה נפרדת בדוחות */
+  lines?: boolean;
+  /** שדה ספק בתוך שורה: מאיזו קטגוריה */
+  category?: string;
+  /** שדה היחידה של השורה */
+  unit_of_row?: boolean;
+  /** המרת בחירה לכמות: {"יום מלא":1} ; אחרת – מהשדה qty_alt_field */
+  qty_map?: Record<string, number>;
+  qty_alt_field?: string;
+  qty_alt_unit?: string;
+  /** שעה: לא לפני (HH:MM) / עיגול למעלה בדקות */
+  min?: string;
+  round_up?: number;
 }
 
 export interface EventType {

@@ -5,8 +5,10 @@ import { useSession } from '@/lib/session';
 import { errorText, supabase } from '@/lib/supabase';
 import { fmtDate, nowTimeIL, relativeDay, todayIL } from '@/lib/dates';
 import { normalizeName } from '@/lib/fuzzy';
+import { isVisible } from '@/lib/quantity';
+import { cleanRecord, fieldDefaults, missingRequired } from '@/lib/formdata';
 import { PendingFile, uploadAttachment, uuid } from '@/lib/files';
-import type { DocStatus, EventRow, EventType, Site } from '@/lib/types';
+import type { DocStatus, EventRow, EventType, FieldDef, Site } from '@/lib/types';
 import { DOC_STATUS_LABELS } from '@/lib/types';
 import { Chips, FieldInput, NotesBox, PhotoCapture, SupplierChoice, SupplierPicker, rememberSupplier } from './FormParts';
 import { ErrorBox } from './ui';
@@ -15,10 +17,9 @@ const lastKey = (site: string, type: string) => `last_${site}_${type}`;
 
 function initialData(site: Site, type: EventType): Record<string, unknown> {
   const remembered = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem(lastKey(site.id, type.key)) || '{}') : {};
-  const d: Record<string, unknown> = {};
+  const d: Record<string, unknown> = fieldDefaults(type.fields);
   for (const f of type.fields) {
     if (f.remember && remembered[f.key] !== undefined) d[f.key] = remembered[f.key];
-    else if (f.default !== undefined) d[f.key] = f.default;
   }
   return d;
 }
@@ -73,6 +74,15 @@ export function EventForm({
         if (f.default_from === 'supplier_unit' && s?.default_unit && !data[f.key]) {
           setData((d) => ({ ...d, [f.key]: s.default_unit }));
         }
+        // שורות בקבוצה (אספקה): יחידה של הספק בשורות שעוד לא נבחרה בהן יחידה
+        if (f.type === 'group' && s?.default_unit) {
+          const unitField = f.fields?.find((sf) => sf.default_from === 'supplier_unit');
+          if (unitField) {
+            setData((d) => Array.isArray(d[f.key])
+              ? { ...d, [f.key]: (d[f.key] as Record<string, unknown>[]).map((r) => (r[unitField.key] ? r : { ...r, [unitField.key]: s.default_unit })) }
+              : d);
+          }
+        }
       }
     }
   };
@@ -84,7 +94,8 @@ export function EventForm({
     return { main, optional };
   }, [type]);
 
-  const visible = (f: { show_if?: string }) => !f.show_if || (data[f.show_if] !== undefined && data[f.show_if] !== null && data[f.show_if] !== '' && Number(data[f.show_if]) !== 0);
+  const visible = (f: FieldDef) => isVisible(f, data);
+  const newRow = (g: FieldDef) => () => fieldDefaults(g.fields || [], { supplierUnit: supplierObj?.default_unit });
   const needReason = dayClosed;
   const docFiles = files.filter((f) => f.kind === 'doc');
 
@@ -106,13 +117,45 @@ export function EventForm({
     return created.id;
   }
 
+  /** ספק חדש שהוקלד בתוך שורה (קבלן משנה) -> נוצר כ"ממתין לאישור" ומוחלף במזהה */
+  async function resolveName(name: string, category: string): Promise<string> {
+    const same = suppliers.find((s) => s.status !== 'merged' && normalizeName(s.name) === normalizeName(name));
+    if (same) return same.id;
+    const { data: created, error } = await supabase.from('suppliers').insert({ name: name.trim(), categories: [category] }).select('id').single();
+    if (error) {
+      const { data: found } = await supabase.from('suppliers').select('id').ilike('name', name.trim()).neq('status', 'merged').maybeSingle();
+      if (found) return found.id;
+      throw error;
+    }
+    return created.id;
+  }
+
+  async function resolveRowSuppliers(d: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const out = { ...d };
+    for (const f of type.fields) {
+      if (f.type !== 'group' || !Array.isArray(out[f.key])) continue;
+      const supFields = (f.fields || []).filter((sf) => sf.type === 'supplier');
+      if (!supFields.length) continue;
+      out[f.key] = await Promise.all((out[f.key] as Record<string, unknown>[]).map(async (r) => {
+        const row = { ...r };
+        for (const sf of supFields) {
+          const v = row[sf.key];
+          if (v && typeof v === 'object' && 'newName' in (v as object)) {
+            row[sf.key] = await resolveName(String((v as { newName: string }).newName), sf.category || type.key);
+          }
+        }
+        return row;
+      }));
+    }
+    return out;
+  }
+
   async function save() {
     setError(null);
-    for (const f of type.fields) {
-      if (f.required && visible(f) && (data[f.key] === undefined || data[f.key] === null || data[f.key] === '')) {
-        setError(`צריך למלא: ${f.label}`);
-        return;
-      }
+    const missing = missingRequired(type.fields, data);
+    if (missing) {
+      setError(`צריך למלא: ${missing}`);
+      return;
     }
     if (type.has_supplier && type.supplier_required && !(supplier && ('id' in supplier || supplier.newName.trim()))) {
       setError('צריך לבחור ספק');
@@ -129,12 +172,9 @@ export function EventForm({
     setBusy('שומר…');
     try {
       const supplierId = await resolveSupplier();
-      const clean: Record<string, unknown> = {};
-      for (const f of type.fields) {
-        const v = data[f.key];
-        if (v === undefined || v === null || v === '' || !visible(f)) continue;
-        clean[f.key] = f.type === 'number' ? Number(v) : v;
-      }
+      const resolved = await resolveRowSuppliers(data);
+      const clean = cleanRecord(type.fields, resolved);
+      if (JSON.stringify(resolved) !== JSON.stringify(data)) reloadSuppliers();
       const row = {
         site_id: site.id,
         work_date: date,
@@ -207,7 +247,7 @@ export function EventForm({
       {groups.main.length > 0 && (
         <div className="card space-y-4">
           {groups.main.filter(visible).map((f) => (
-            <FieldInput key={f.key} f={f} site={site} value={data[f.key]} onChange={(v) => setData((d) => ({ ...d, [f.key]: v }))} />
+            <FieldInput key={f.key} f={f} site={site} suppliers={suppliers} newRow={newRow(f)} value={data[f.key]} onChange={(v) => setData((d) => ({ ...d, [f.key]: v }))} />
           ))}
         </div>
       )}
@@ -218,7 +258,7 @@ export function EventForm({
         return open ? (
           <div key={name} className="card space-y-4 border-2 border-amber-200">
             {fields.filter(visible).map((f) => (
-              <FieldInput key={f.key} f={f} site={site} value={data[f.key]} onChange={(v) => setData((d) => ({ ...d, [f.key]: v }))} />
+              <FieldInput key={f.key} f={f} site={site} suppliers={suppliers} newRow={newRow(f)} value={data[f.key]} onChange={(v) => setData((d) => ({ ...d, [f.key]: v }))} />
             ))}
           </div>
         ) : (

@@ -28,16 +28,16 @@ export default function ReportsPage() {
     setEvents(null);
     let q = supabase.from('events').select('*').gte('work_date', from).lte('work_date', to).is('deleted_at', null)
       .in('site_id', siteIds).order('work_date').limit(10000);
-    if (supplierId) q = q.eq('supplier_id', supplierId);
+    // סינון לפי ספק נעשה אחרי פירוק לשורות: קבלן משנה יכול להופיע בתוך דיווח של כמה קבלנים
     if (typeKey) q = q.eq('type_key', typeKey);
     q.then(({ data, error }) => {
       if (error) setError(errorText(error));
       setEvents((data as EventRow[]) || []);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, from, to, siteId, supplierId, typeKey, reportSites.length]);
+  }, [loading, from, to, siteId, typeKey, reportSites.length]);
 
-  const rows = useMemo(() => buildRows(events || [], typeMap, reportSites, suppliers), [events, typeMap, reportSites, suppliers]);
+  const rows = useMemo(() => buildRows(events || [], typeMap, reportSites, suppliers, supplierId || undefined), [events, typeMap, reportSites, suppliers, supplierId]);
   const bySupplier = useMemo(() => groupBy(rows, (r) => r.supplier), [rows]);
   const exportAllowed = siteIds.length > 0 && siteIds.every((id) => canExport(id));
 

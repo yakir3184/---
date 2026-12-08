@@ -27,7 +27,7 @@ export default function SamplesPage() {
 
   const load = useCallback(async () => {
     const [ev, rs] = await Promise.all([
-      supabase.from('events').select('*').eq('type_key', 'concrete_sample').is('deleted_at', null).order('work_date', { ascending: false }).limit(1000),
+      supabase.from('events').select('*').eq('type_key', 'concrete_sample').is('deleted_at', null).or('data->>taken.is.null,data->>taken.neq.לא נלקחה דגימה').order('work_date', { ascending: false }).limit(1000),
       supabase.from('sample_results').select('*'),
     ]);
     if (ev.error) setError(errorText(ev.error));
