@@ -51,10 +51,19 @@ export function toPending(files: FileList | File[], kind: 'doc' | 'photo'): Pend
 
 /** מעלה קובץ ומקשר אותו לאירוע */
 export async function uploadAttachment(siteId: string, eventId: string, p: PendingFile): Promise<void> {
+  return uploadFile(siteId, { event_id: eventId }, `${siteId}/${eventId}`, p);
+}
+
+/** מעלה קובץ ומקשר אותו לחריג */
+export async function uploadIncidentFile(siteId: string, incidentId: string, p: PendingFile): Promise<void> {
+  return uploadFile(siteId, { incident_id: incidentId }, `${siteId}/inc-${incidentId}`, p);
+}
+
+async function uploadFile(siteId: string, owner: { event_id: string } | { incident_id: string }, folder: string, p: PendingFile): Promise<void> {
   const isPdf = p.file.type === 'application/pdf';
   const body = isPdf ? p.file : await compressImage(p.file);
   const ext = isPdf ? 'pdf' : body.type === 'image/jpeg' ? 'jpg' : (p.file.name.split('.').pop() || 'bin');
-  const path = `${siteId}/${eventId}/${p.id}.${ext}`;
+  const path = `${folder}/${p.id}.${ext}`;
   const up = await supabase.storage.from(BUCKET).upload(path, body, {
     contentType: isPdf ? 'application/pdf' : body.type || p.file.type,
     upsert: true,
@@ -62,7 +71,7 @@ export async function uploadAttachment(siteId: string, eventId: string, p: Pendi
   if (up.error) throw up.error;
   const { error } = await supabase.from('attachments').upsert({
     id: p.id,
-    event_id: eventId,
+    ...owner,
     site_id: siteId,
     kind: p.kind,
     storage_path: path,

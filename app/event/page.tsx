@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSession, usePeople } from '@/lib/session';
@@ -7,11 +8,14 @@ import { errorText, supabase } from '@/lib/supabase';
 import { fmtDate, fmtDateTime, fmtTime } from '@/lib/dates';
 import { eventDetails, eventQuantity, fmtQty } from '@/lib/quantity';
 import { PendingFile, signedUrls, uploadAttachment } from '@/lib/files';
-import type { Attachment, EventRow } from '@/lib/types';
+import type { Attachment, EventRow, Incident, SampleResult } from '@/lib/types';
 import { DOC_STATUS_LABELS } from '@/lib/types';
 import { EventForm } from '@/components/EventForm';
 import { PhotoCapture } from '@/components/FormParts';
 import { Badge, Empty, ErrorBox, Shell, Spinner, Toast } from '@/components/ui';
+import { IncidentCard } from '@/components/IncidentCard';
+import { SampleResultsBox } from '@/components/SampleResults';
+import { AuditHistory } from '@/components/AuditHistory';
 
 function EventPage() {
   const params = useSearchParams();
@@ -23,6 +27,8 @@ function EventPage() {
   const [atts, setAtts] = useState<Attachment[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [closed, setClosed] = useState(false);
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [samples, setSamples] = useState<SampleResult[]>([]);
   const [editing, setEditing] = useState(false);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [busy, setBusy] = useState(false);
@@ -33,10 +39,14 @@ function EventPage() {
     const { data } = await supabase.from('events').select('*').eq('id', id).maybeSingle();
     setE(data as EventRow | null);
     if (!data) return;
-    const [a, c] = await Promise.all([
+    const [a, c, inc, sr] = await Promise.all([
       supabase.from('attachments').select('*').eq('event_id', id).order('created_at'),
       supabase.from('day_closures').select('site_id').eq('site_id', data.site_id).eq('work_date', data.work_date).maybeSingle(),
+      supabase.from('incidents').select('*').eq('event_id', id).order('created_at'),
+      data.type_key === 'concrete_sample' ? supabase.from('sample_results').select('*').eq('event_id', id) : Promise.resolve({ data: [] }),
     ]);
+    setIncidents((inc.data as Incident[]) || []);
+    setSamples((sr.data as SampleResult[]) || []);
     const list = (a.data as Attachment[]) || [];
     setAtts(list);
     setClosed(!!c.data);
@@ -105,6 +115,20 @@ function EventPage() {
         </div>
       </div>
 
+      {e.type_key === 'concrete_sample' && !e.deleted_at && (
+        <div className="card space-y-2">
+          <h2 className="font-bold">🧪 תוצאות בדיקה</h2>
+          <SampleResultsBox e={e} results={samples} canEdit={canReport(e.site_id)} onChanged={load} />
+        </div>
+      )}
+
+      {incidents.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="px-1 text-sm font-bold text-slate-500">חריגים מהדיווח הזה</h2>
+          {incidents.map((i) => <IncidentCard key={i.id} i={i} />)}
+        </div>
+      )}
+
       <div className="card space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-bold">{type?.doc_label || 'תעודה'} ותמונות</h2>
@@ -152,7 +176,13 @@ function EventPage() {
           <button className="btn-secondary text-red-600" onClick={remove}>🗑️ מחיקה</button>
         </div>
       )}
+      {editable && (
+        <Link href={`/incident/new/?site=${e.site_id}&event=${e.id}`} className="btn-secondary w-full border-red-200 text-red-700">
+          ⚠️ פתח חריג מהדיווח הזה
+        </Link>
+      )}
       {closed && editable && <p className="text-center text-xs text-slate-500">היום נסגר – עריכה או מחיקה ידרשו סיבה. הוספת תעודה מותרת תמיד.</p>}
+      {isPM && <AuditHistory table="events" rowId={e.id} />}
       {isPM && <p className="text-center text-xs text-slate-400">מזהה: {e.id}</p>}
     </Shell>
   );
