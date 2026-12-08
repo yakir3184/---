@@ -40,4 +40,5 @@ input, select, textarea {
 
 @utility label { @apply mb-1.5 block text-sm font-semibold text-slate-600; }
 
-@utility safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+/* מקום בתחתית בשביל התווית "Powered by Netlify" שמופיעה בפינה (חובה במסלול החינמי) */
+@utility safe-bottom { padding-bottom: calc(3.75rem + env(safe-area-inset-bottom)); }

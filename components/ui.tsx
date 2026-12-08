@@ -81,7 +81,7 @@ export function Shell({
           {session && profile?.status === 'active' && <Bell />}
         </div>
       </header>
-      <main className="flex-1 space-y-4 p-3 pb-28">{body}</main>
+      <main className="flex-1 space-y-4 p-3 pb-44">{body}</main>
       {footer && !loading && (
         <div className="safe-bottom fixed inset-x-0 bottom-0 z-20 mx-auto max-w-2xl border-t border-slate-200 bg-white/95 px-3 pt-3 backdrop-blur">
           {footer}

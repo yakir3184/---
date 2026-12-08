@@ -1,7 +1,7 @@
 # המשך עבודה – יומן עבודה לאתרי בנייה
 
 > הקובץ הזה מסכם את כל מה שנעשה עד עכשיו, כדי להמשיך במחשב בדיוק מאותה נקודה.
-> עודכן: 08.12.26
+> עודכן: 08.12.26 (אחרי העלאה לאוויר)
 
 ---
 
@@ -70,47 +70,33 @@ npm install
 
 ---
 
-## 5. איפה עצרנו – השלב הבא: להעלות לאוויר
+## 5. האפליקציה באוויר (08.12.26)
 
-**עדיין לא פתוח בטלפון.** צריך חשבונות ב-Supabase וב-Netlify. במחשב זה פשוט יותר – אין צורך בטוקנים, ההתחברות נעשית דרך הדפדפן.
+**כתובת: https://yoman-avoda.netlify.app**
 
-### א. הרשמה (פעם אחת, דקה לכל אחד)
-- Supabase: https://supabase.com/dashboard/sign-in ← Continue with GitHub
-- Netlify: https://app.netlify.com/signup ← Sign up with GitHub
+| מה | איפה |
+|---|---|
+| מסד נתונים | Supabase, פרויקט `yoman avoda` (מזהה `zbnyeylcfinbwqxgxchg`, אזור סינגפור). הפרויקט השני בחשבון, `construction-ai-dev`, לא קשור – לא לגעת. |
+| אתר | Netlify, `yoman-avoda`. **לא מחובר ל-GitHub** – מעלים ידנית מהמחשב (למטה). |
+| מנהל פרויקט ראשון | yakir3184@gmail.com – כבר נרשם ופעיל כמנהל פרויקט. |
+| "Confirm email" | כבוי. |
 
-### ב. פתיחת פרויקט ב-Supabase
-- https://supabase.com/dashboard/new ← שם: `yoman`, אזור: **Central EU (Frankfurt)** (הכי קרוב לישראל), לשמור את סיסמת המסד במקום בטוח.
-
-### ג. העלאת המסד (Claude Code יעשה את זה, לידיעה)
+**איך מעלים גרסה חדשה (Claude Code עושה את זה):**
 ```bash
-npx supabase login
-npx supabase link --project-ref <מזהה-הפרויקט>
-npx supabase db push
-```
-ואז ב-SQL Editor של Supabase – הגדרת המייל של מנהל הפרויקט הראשון:
-```sql
-update app_settings set value = '["המייל-שלך@gmail.com"]' where key = 'bootstrap_pm_emails';
+npx supabase db push --remote --yes          # אם נוספו קבצים ב-supabase/migrations
+npm run build                                 # משתמש ב-.env.production.local (לא נשמר ב-git)
+npx netlify-cli deploy --site 259091c6-b3f1-4534-9c37-c7a6f20aa370 --prod --dir out --no-build
 ```
 
-### ד. הגדרות התחברות ב-Supabase
-- Authentication ← Sign In / Providers ← Email ← **לכבות "Confirm email"**
-- Authentication ← URL Configuration ← Site URL = הכתובת שתתקבל מ-Netlify
+**דברים שגילינו בהעלאה:**
+- בפרויקט Supabase חדש הטבלאות לא פתוחות ל-API אוטומטית → נוסף `…_api_grants.sql`. כל טבלה חדשה בעתיד צריכה `grant` מפורש.
+- באג ב-Next.js 16 באתר סטטי: קבצי מעבר-מסך נשמרים בשם אחר ממה שהאפליקציה מבקשת → מסך ריק. תוקן ב-`scripts/fix-export.mjs` שרץ בסוף `npm run build`.
+- Netlify נועל אתר חדש לחברי הצוות בלבד (בוטל) ומציג תווית "Powered by Netlify" שאי אפשר להסיר במסלול החינמי → הכפתורים התחתונים הוזזו מעליה.
 
-### ה. העלאה ל-Netlify
-- https://app.netlify.com/start ← לבחור את המאגר `yakir3184/---` ואת הענף `claude/construction-site-work-log-4nouxx`.
-- הגדרות הבנייה כבר בקובץ `netlify.toml`.
-- Environment variables – להוסיף:
-  - `NEXT_PUBLIC_SUPABASE_URL` = מ-Supabase ← Project Settings ← API
-  - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = אותו מקום (המפתח הציבורי anon / publishable)
+**נבדק בדפדפן אייפון מול האתר האמיתי:** הרשמה → ממתין לאישור → מנהל פרויקט רואה ומאשר → דיווח בטון נשמר → מופיע בדוחות. נתוני הבדיקה נמחקו (נשארו רק שורות ביומן השינויים).
 
-### ו. בדיקה בטלפון
-1. לפתוח את הכתובת מ-Netlify בטלפון.
-2. **להתקין למסך הבית:** אייפון – Safari ← כפתור שיתוף ← "הוסף למסך הבית". אנדרואיד – Chrome ← ⋮ ← "התקן אפליקציה".
-3. להירשם עם המייל שלך → אמור להיכנס ישר כמנהל פרויקט.
-4. לבקש ממישהו נוסף להירשם → לאשר אותו ולתת לו אתר → לבדוק שהוא מדווח בטון עם צילום תעודה בפחות מ-30 שניות.
-5. לסגור יום, להוציא אקסל.
+**נשאר לבדוק בטלפון אצל יקיר:** התקנה למסך הבית, צילום תעודה, סגירת יום, יצוא אקסל.
 
----
 
 ## 6. מה נשאר אחרי שלב 1
 
