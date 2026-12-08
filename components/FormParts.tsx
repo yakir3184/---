@@ -275,9 +275,10 @@ export function rememberSupplier(type: string, id: string) {
 export type SupplierChoice = { id: string } | { newName: string } | null;
 
 export function SupplierPicker({
-  typeKey, suppliers, value, onChange,
+  typeKey, suppliers, value, onChange, required = true,
 }: {
   typeKey: string;
+  required?: boolean;
   suppliers: Supplier[];
   value: SupplierChoice;
   onChange: (v: SupplierChoice) => void;
@@ -302,7 +303,7 @@ export function SupplierPicker({
       <div className="flex flex-wrap gap-2">
         {relevant.map((s) => (
           <button type="button" key={s.id} className={`chip ${selectedId === s.id ? 'chip-on' : ''}`}
-            onClick={() => { setTyping(false); onChange({ id: s.id }); }}>
+            onClick={() => { setTyping(false); onChange(!required && selectedId === s.id ? null : { id: s.id }); }}>
             {s.name}{s.status === 'pending' && ' ⏳'}
           </button>
         ))}

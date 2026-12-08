@@ -5,7 +5,7 @@ import { useSession } from '@/lib/session';
 import { errorText, supabase } from '@/lib/supabase';
 import { fmtDate, nowTimeIL, relativeDay, todayIL } from '@/lib/dates';
 import { normalizeName } from '@/lib/fuzzy';
-import { isVisible } from '@/lib/quantity';
+import { groupRows, isVisible } from '@/lib/quantity';
 import { cleanRecord, fieldDefaults, missingRequired } from '@/lib/formdata';
 import { PendingFile, uploadAttachment, uuid } from '@/lib/files';
 import type { DocStatus, EventRow, EventType, FieldDef, Site } from '@/lib/types';
@@ -13,7 +13,19 @@ import { DOC_STATUS_LABELS } from '@/lib/types';
 import { Chips, FieldInput, NotesBox, PhotoCapture, SupplierChoice, SupplierPicker, rememberSupplier } from './FormParts';
 import { ErrorBox } from './ui';
 
+/** חיפוש שם מדויק (בלי הבדל אותיות) – בלי ש-% או _ בשם ישמשו כתווים כלליים */
+const likeExact = (name: string) => name.trim().replace(/[\\%_]/g, (c) => '\\' + c);
+
 const lastKey = (site: string, type: string) => `last_${site}_${type}`;
+
+/** נתוני דיווח קיים לעריכה. דיווח ישן בלי שורות – הופך לשורה אחת, כדי שהעריכה לא תמחק אותו */
+function editableData(type: EventType, existing: EventRow): Record<string, unknown> {
+  const d: Record<string, unknown> = { ...existing.data };
+  for (const f of type.fields) {
+    if (f.type === 'group' && !Array.isArray(d[f.key])) d[f.key] = groupRows(f, existing);
+  }
+  return d;
+}
 
 function initialData(site: Site, type: EventType): Record<string, unknown> {
   const remembered = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem(lastKey(site.id, type.key)) || '{}') : {};
@@ -51,7 +63,7 @@ export function EventForm({
   const [editTime, setEditTime] = useState(false);
   const [supplier, setSupplier] = useState<SupplierChoice>(() =>
     existing ? (existing.supplier_id ? { id: existing.supplier_id } : null) : initialSupplier(type, suppliers));
-  const [data, setData] = useState<Record<string, unknown>>(() => existing ? { ...existing.data } : initialData(site, type));
+  const [data, setData] = useState<Record<string, unknown>>(() => existing ? editableData(type, existing) : initialData(site, type));
   const [notes, setNotes] = useState(existing?.notes || '');
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [docNumber, setDocNumber] = useState(existing?.doc_number || '');
@@ -109,7 +121,7 @@ export function EventForm({
     const { data: created, error } = await supabase.from('suppliers')
       .insert({ name, categories: [type.key] }).select('id').single();
     if (error) {
-      const { data: found } = await supabase.from('suppliers').select('id').ilike('name', name).neq('status', 'merged').maybeSingle();
+      const { data: found } = await supabase.from('suppliers').select('id').ilike('name', likeExact(name)).neq('status', 'merged').maybeSingle();
       if (found) return found.id;
       throw error;
     }
@@ -123,7 +135,7 @@ export function EventForm({
     if (same) return same.id;
     const { data: created, error } = await supabase.from('suppliers').insert({ name: name.trim(), categories: [category] }).select('id').single();
     if (error) {
-      const { data: found } = await supabase.from('suppliers').select('id').ilike('name', name.trim()).neq('status', 'merged').maybeSingle();
+      const { data: found } = await supabase.from('suppliers').select('id').ilike('name', likeExact(name)).neq('status', 'merged').maybeSingle();
       if (found) return found.id;
       throw error;
     }
@@ -240,7 +252,7 @@ export function EventForm({
       {type.has_supplier && (
         <div className="card">
           <label className="label">ספק{type.supplier_required && <span className="text-red-500"> *</span>}</label>
-          <SupplierPicker typeKey={type.key} suppliers={suppliers} value={supplier} onChange={setSupplierAndDefaults} />
+          <SupplierPicker typeKey={type.key} suppliers={suppliers} value={supplier} required={type.supplier_required} onChange={setSupplierAndDefaults} />
         </div>
       )}
 

@@ -69,7 +69,10 @@ export function cleanRecord(fields: FieldDef[], rec: Rec): Rec {
     } else if (f.type === 'time' && typeof v === 'string' && (f.min || f.round_up)) {
       const adjusted = applyTimeRules(f, v);
       out[f.key] = adjusted;
+      const prevActual = rec[`${f.key}_actual`];
       if (adjusted !== v.slice(0, 5)) out[`${f.key}_actual`] = v.slice(0, 5);
+      // עריכה של דיווח קיים: השעה כבר מעוגלת – שומרים את השעה המקורית שהוזנה
+      else if (typeof prevActual === 'string' && applyTimeRules(f, prevActual) === adjusted) out[`${f.key}_actual`] = prevActual;
     } else {
       out[f.key] = v;
     }

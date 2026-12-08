@@ -45,6 +45,39 @@ function rows(v: unknown): Rec[] {
   return Array.isArray(v) ? (v.filter((x) => x && typeof x === 'object') as Rec[]) : [];
 }
 
+/**
+ * השורות של קבוצה באירוע. דיווח ישן (מלפני שהיו כמה שורות בדיווח) נשמר בשדות ישירות על האירוע –
+ * הופכים אותו לשורה אחת בצורה החדשה, כדי שיופיע בדוחות ובאקסל.
+ */
+export function groupRows(g: FieldDef, e: Pick<EventRow, 'data'> & { supplier_id?: string | null }): Rec[] {
+  const v = e.data[g.key];
+  if (Array.isArray(v)) return rows(v);
+  const old: Rec = { ...e.data };
+  delete old[g.key];
+  const keys = Object.keys(old);
+  if (!keys.length) return [];
+  const row: Rec = { ...old };
+  // אספקה ישנה: "items" היה טקסט חופשי -> "item"
+  if (typeof v === 'string' && v) {
+    const textField = (g.fields || []).find((f) => f.type === 'text');
+    if (textField && !hasValue(row[textField.key])) row[textField.key] = v;
+  }
+  // ספק ברמת האירוע -> ספק של השורה
+  const supField = (g.fields || []).find((f) => f.type === 'supplier');
+  if (supField && !hasValue(row[supField.key]) && e.supplier_id) row[supField.key] = e.supplier_id;
+  // כלי עפר ישן: days = 1 / 0.5, או hours
+  for (const f of g.fields || []) {
+    if (!f.qty_map || hasValue(row[f.key])) continue;
+    const days = num(old.days);
+    const label = days !== null ? Object.keys(f.qty_map).find((k) => f.qty_map![k] === days) : undefined;
+    if (label) row[f.key] = label;
+    else if (f.qty_alt_field && hasValue(row[f.qty_alt_field])) {
+      row[f.key] = (f.options || []).map(optionLabel).find((o) => f.qty_map![o] === undefined) ?? '';
+    }
+  }
+  return [row];
+}
+
 /** כמות ויחידה של רשומה אחת (האירוע כולו, או שורה בקבוצה) */
 function recordQty(fields: FieldDef[], rec: Rec, defaultUnit: string): { qty: number | null; unit: string } {
   let total: number | null = null;
@@ -83,7 +116,7 @@ export function eventLines(t: EventType | undefined, e: Pick<EventRow, 'data' | 
   if (!t) return [];
   const g = linesGroup(t);
   if (g) {
-    return rows(e.data[g.key]).map((r) => {
+    return groupRows(g, e).map((r) => {
       const { qty, unit } = recordQty(g.fields || [], r, t.qty_unit || '');
       const sup = typeof r.supplier_id === 'string' ? r.supplier_id : e.supplier_id;
       return { supplier_id: sup, desc: describeRecord(g.fields || [], r, supName, { withSupplier: false, withQty: false }), qty, unit, returned: null };
@@ -102,7 +135,7 @@ export function eventQuantity(t: EventType | undefined, e: Pick<EventRow, 'data'
   }
   const g = linesGroup(t);
   if (g) {
-    const parts = rows(e.data[g.key]).map((r) => recordQty(g.fields || [], r, t.qty_unit || ''));
+    const parts = groupRows(g, e).map((r) => recordQty(g.fields || [], r, t.qty_unit || ''));
     const units = new Set(parts.filter((p) => p.qty !== null).map((p) => p.unit));
     if (units.size !== 1) return { qty: null, unit: '' };
     return { qty: parts.reduce((a, p) => a + (p.qty || 0), 0), unit: [...units][0] };
@@ -179,7 +212,7 @@ export function eventDescription(t: EventType | undefined, e: Pick<EventRow, 'da
   if (!t) return '';
   const g = linesGroup(t);
   if (g) {
-    return rows(e.data[g.key]).map((r) => describeRecord(g.fields || [], r, supName, { withSupplier: true, withQty: true })).join(' | ');
+    return groupRows(g, e).map((r) => describeRecord(g.fields || [], r, supName, { withSupplier: true, withQty: true })).join(' | ');
   }
   const parts = [describeRecord(t.fields, e.data, supName, { withSupplier: true, withQty: false })].filter(Boolean);
   if (t.qty_from_times && e.data.mode !== 'יום עבודה' && e.data.start_time && e.data.end_time) {
@@ -195,7 +228,7 @@ export function eventDetails(t: EventType | undefined, e: Pick<EventRow, 'data'>
   for (const f of t.fields) {
     if (!isVisible(f, e.data)) continue;
     if (f.type === 'group') {
-      rows(e.data[f.key]).forEach((r, i) => {
+      groupRows(f, e).forEach((r, i) => {
         const v = (f.fields || []).filter((sf) => isVisible(sf, r))
           .map((sf) => displayValue(sf, r[sf.key], supName)).filter(Boolean).join(' · ');
         if (v) out.push({ label: `${f.row_label || 'שורה'} ${i + 1}`, value: v });

@@ -26,14 +26,24 @@ export default function ReportsPage() {
   useEffect(() => {
     if (loading || !siteIds.length) return;
     setEvents(null);
-    let q = supabase.from('events').select('*').gte('work_date', from).lte('work_date', to).is('deleted_at', null)
-      .in('site_id', siteIds).order('work_date').limit(10000);
-    // סינון לפי ספק נעשה אחרי פירוק לשורות: קבלן משנה יכול להופיע בתוך דיווח של כמה קבלנים
-    if (typeKey) q = q.eq('type_key', typeKey);
-    q.then(({ data, error }) => {
-      if (error) setError(errorText(error));
-      setEvents((data as EventRow[]) || []);
-    });
+    let cancelled = false;
+    // השרת מחזיר עד 1000 שורות בכל פעם – מביאים בדפים עד שנגמר
+    (async () => {
+      const all: EventRow[] = [];
+      const PAGE = 1000;
+      for (let start = 0; ; start += PAGE) {
+        let q = supabase.from('events').select('*').gte('work_date', from).lte('work_date', to).is('deleted_at', null)
+          .in('site_id', siteIds).order('work_date').order('id').range(start, start + PAGE - 1);
+        // סינון לפי ספק נעשה אחרי פירוק לשורות: קבלן משנה יכול להופיע בתוך דיווח של כמה קבלנים
+        if (typeKey) q = q.eq('type_key', typeKey);
+        const { data, error } = await q;
+        if (error) { if (!cancelled) setError(errorText(error)); break; }
+        all.push(...((data as EventRow[]) || []));
+        if (!data || data.length < PAGE) break;
+      }
+      if (!cancelled) setEvents(all);
+    })();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, from, to, siteId, typeKey, reportSites.length]);
 

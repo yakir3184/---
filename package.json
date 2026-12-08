@@ -24,6 +24,7 @@
     "typecheck": "tsc --noEmit",
     "db:start": "supabase start -x studio,imgproxy,vector,logflare,edge-runtime,supavisor,postgres-meta,mailpit",
     "db:reset": "supabase db reset",
+    "test:lib": "node tests/lib.test.mjs",
     "test:db": "node tests/db.test.mjs",
     "test:e2e": "node tests/e2e.mjs"
   }
