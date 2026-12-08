@@ -234,8 +234,8 @@ type Recognition = {
   onend: () => void; start: () => void; stop: () => void;
 };
 
-export function NotesBox({ value, onChange, label = 'הערות', placeholder }: {
-  value: string; onChange: (v: string) => void; label?: string; placeholder?: string;
+export function NotesBox({ value, onChange, label = 'הערות', placeholder, required }: {
+  value: string; onChange: (v: string) => void; label?: string; placeholder?: string; required?: boolean;
 }) {
   const [listening, setListening] = useState(false);
   const [supported, setSupported] = useState(false);
@@ -270,7 +270,7 @@ export function NotesBox({ value, onChange, label = 'הערות', placeholder }:
 
   return (
     <div>
-      <label className="label">{label} <span className="font-normal text-slate-400">(לא חובה)</span></label>
+      <label className="label">{label} {required ? <span className="text-red-500">*</span> : <span className="font-normal text-slate-400">(לא חובה)</span>}</label>
       <div className="relative">
         <textarea className="input min-h-20 pe-12" rows={2} value={value} placeholder={placeholder || 'כתוב או הכתב בקול…'}
           onChange={(e) => onChange(e.target.value)} />

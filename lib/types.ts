@@ -122,7 +122,8 @@ export interface EventRow {
 
 export interface Attachment {
   id: string;
-  event_id: string;
+  event_id: string | null;
+  incident_id: string | null;
   site_id: string;
   kind: 'doc' | 'photo';
   storage_path: string;
@@ -158,3 +159,41 @@ export const DOC_STATUS_LABELS: Record<DocStatus, string> = {
   missing_items: 'חסר',
   returned: 'הוחזר',
 };
+
+export type IncidentStatus = 'open' | 'in_progress' | 'closed';
+
+export interface Incident {
+  id: string;
+  site_id: string;
+  work_date: string;
+  category: string;
+  description: string;
+  supplier_id: string | null;
+  party: string | null;
+  delay_qty: number | null;
+  delay_unit: string | null;
+  est_cost: number | null;
+  assignee: string | null;
+  status: IncidentStatus;
+  resolution: string | null;
+  notes: string | null;
+  event_id: string | null;
+  auto_reason: string | null;
+  reported_by: string | null;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  closed_by: string | null;
+}
+
+export interface SampleResult {
+  id: string;
+  event_id: string;
+  site_id: string;
+  age_days: 7 | 28;
+  result: 'pass' | 'fail';
+  strength: number | null;
+  notes: string | null;
+  entered_by: string | null;
+  entered_at: string;
+}

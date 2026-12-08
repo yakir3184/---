@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useSession } from '@/lib/session';
 import { errorText, supabase } from '@/lib/supabase';
@@ -92,6 +93,11 @@ export default function ReportsPage() {
               </select>
             </div>
           </div>
+          <Link href="/summary/" className="card flex items-center gap-3 py-3">
+            <span className="text-2xl">📊</span>
+            <span className="flex-1 font-bold">סיכומים לפי קטגוריה (בטון לפי ספק וסוג, ברזל, מנופים…)</span>
+            <span className="text-slate-400">←</span>
+          </Link>
           {!exportAllowed && rows.length > 0 && <p className="text-center text-sm text-slate-500">יש לך הרשאת צפייה בלבד – בלי יצוא.</p>}
           <ErrorBox error={error} />
 

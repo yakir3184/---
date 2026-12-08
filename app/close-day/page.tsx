@@ -7,7 +7,8 @@ import { useSession, usePeople } from '@/lib/session';
 import { errorText, supabase } from '@/lib/supabase';
 import { dayName, fmtDate, fmtDateTime, todayIL } from '@/lib/dates';
 import { eventQuantity, fmtQty, missingQuantity } from '@/lib/quantity';
-import type { DayClosure, EventRow } from '@/lib/types';
+import type { DayClosure, EventRow, Incident } from '@/lib/types';
+import { categoryIcon, categoryLabel, STATUS_LABELS } from '@/lib/incidents';
 import { NotesBox } from '@/components/FormParts';
 import { Badge, Empty, ErrorBox, Shell, Spinner } from '@/components/ui';
 
@@ -18,7 +19,7 @@ const CLOSED_REASONS = [
   { key: 'other', label: 'אחר' },
 ];
 
-interface Warning { id: string; text: string; eventId?: string }
+interface Warning { id: string; text: string; eventId?: string; href?: string }
 
 function CloseDayPage() {
   const params = useSearchParams();
@@ -30,6 +31,8 @@ function CloseDayPage() {
   const site = sites.find((s) => s.id === siteId);
   const [events, setEvents] = useState<EventRow[] | null>(null);
   const [closure, setClosure] = useState<DayClosure | null>(null);
+  const [dayIncidents, setDayIncidents] = useState<Incident[]>([]);
+  const [openIncidents, setOpenIncidents] = useState<Incident[]>([]);
   const draftKey = `closeday_${siteId}_${date}`;
   const [marks, setMarks] = useState<Record<string, string>>(() =>
     typeof window !== 'undefined' ? JSON.parse(localStorage.getItem(draftKey) || '{}') : {});
@@ -43,10 +46,14 @@ function CloseDayPage() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [ev, cl] = await Promise.all([
+    const [ev, cl, di, oi] = await Promise.all([
       supabase.from('events').select('*').eq('site_id', siteId).eq('work_date', date).is('deleted_at', null).order('event_time'),
       supabase.from('day_closures').select('*').eq('site_id', siteId).eq('work_date', date).maybeSingle(),
+      supabase.from('incidents').select('*').eq('site_id', siteId).eq('work_date', date).order('created_at'),
+      supabase.from('incidents').select('*').eq('site_id', siteId).neq('status', 'closed').order('created_at'),
     ]);
+    setDayIncidents((di.data as Incident[]) || []);
+    setOpenIncidents((oi.data as Incident[]) || []);
     setEvents((ev.data as EventRow[]) || []);
     setClosure(cl.data as DayClosure | null);
   }, [siteId, date]);
@@ -75,12 +82,16 @@ function CloseDayPage() {
       if (e.type_key === 'crane_operator' && (!e.data.start_time || !e.data.end_time))
         w.push({ id: `crane_${e.id}`, text: `חסרות שעות עגורנאי: ${String(e.data.operator_name || '')}`, eventId: e.id });
     }
+    for (const i of openIncidents) {
+      w.push({ id: `inc_${i.id}`, text: `חריג ${STATUS_LABELS[i.status]}: ${categoryLabel(i.category)} – ${i.description.slice(0, 60)}`, href: `/incident/?id=${i.id}` });
+    }
     return w;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, typeMap, suppliers]);
+  }, [events, typeMap, suppliers, openIncidents]);
 
   const required = sections.filter((s) => s.required);
-  const unmarked = required.filter((s) => !(bySection[s.key]?.length) && marks[s.key] !== 'none');
+  const sectionCount = (key: string) => (bySection[key]?.length || 0) + (key === 'exceptions' ? dayIncidents.length : 0);
+  const unmarked = required.filter((s) => !sectionCount(s.key) && marks[s.key] !== 'none');
   const unacked = warnings.filter((w) => !acks[w.id]);
   const canClose = unmarked.length === 0 && unacked.length === 0;
 
@@ -173,15 +184,17 @@ function CloseDayPage() {
             {sections.map((s) => {
               const list = bySection[s.key] || [];
               const sectionTypes = types.filter((t) => t.section === s.key);
-              const done = list.length > 0 || marks[s.key] === 'none';
-              if (!s.required && list.length === 0) return null;
+              const incs = s.key === 'exceptions' ? dayIncidents : [];
+              const count = list.length + incs.length;
+              const done = count > 0 || marks[s.key] === 'none';
+              if (!s.required && count === 0) return null;
               return (
                 <div key={s.key} className={`card py-3 ${!done && editable ? 'border-2 border-amber-300' : ''}`}>
                   <div className="flex items-center justify-between gap-2">
                     <div className="font-bold">
-                      {list.length > 0 ? '✅' : marks[s.key] === 'none' ? '➖' : '⬜'} {s.label}
+                      {count > 0 ? '✅' : marks[s.key] === 'none' ? '➖' : '⬜'} {s.label}
                     </div>
-                    {list.length > 0 && <Badge color="blue">{list.length}</Badge>}
+                    {count > 0 && <Badge color="blue">{count}</Badge>}
                   </div>
                   {list.length > 0 && (
                     <ul className="mt-2 space-y-1 text-sm">
@@ -202,17 +215,30 @@ function CloseDayPage() {
                       })}
                     </ul>
                   )}
-                  {list.length === 0 && editable && (
+                  {incs.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {incs.map((i) => (
+                        <li key={i.id}>
+                          <Link href={`/incident/?id=${i.id}`} className="flex flex-wrap items-center gap-1 text-slate-700">
+                            <span>{categoryIcon(i.category)}</span><span>{categoryLabel(i.category)}</span>
+                            <span className="truncate">· {i.description.slice(0, 50)}</span>
+                            <Badge color={i.status === 'closed' ? 'green' : 'red'}>{STATUS_LABELS[i.status]}</Badge>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {count === 0 && editable && (
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       <button className={`chip ${marks[s.key] === 'none' ? 'chip-on' : ''}`}
                         onClick={() => setMarks((m) => ({ ...m, [s.key]: m[s.key] === 'none' ? '' : 'none' }))}>
                         אין היום
                       </button>
-                      {sectionTypes.length > 0 ? (
+                      {s.key === 'exceptions' ? (
+                        <Link className="chip text-center" href={`/incident/new/?site=${siteId}&date=${date}&back=${returnHere}`}>＋ הוסף עכשיו</Link>
+                      ) : sectionTypes.length > 0 ? (
                         <button className="chip" onClick={() => setAddFor(addFor === s.key ? null : s.key)}>＋ הוסף עכשיו</button>
-                      ) : (
-                        <span className="self-center text-xs text-slate-400">{s.key === 'exceptions' ? 'דיווח חריגים – בשלב 2' : ''}</span>
-                      )}
+                      ) : null}
                     </div>
                   )}
                   {addFor === s.key && (
@@ -239,7 +265,7 @@ function CloseDayPage() {
                       onChange={(e) => setAcks((a) => ({ ...a, [w.id]: e.target.checked }))} />
                   )}
                   <span className="flex-1 text-sm">{w.text}</span>
-                  {w.eventId && <Link className="text-sm text-brand underline" href={`/event/?id=${w.eventId}`}>טפל</Link>}
+                  {(w.eventId || w.href) && <Link className="text-sm text-brand underline" href={w.href || `/event/?id=${w.eventId}`}>טפל</Link>}
                 </div>
               ))}
               {editable && <p className="text-xs text-slate-500">סמן ✓ כדי לאשר שאתה יודע ושזה יטופל.</p>}

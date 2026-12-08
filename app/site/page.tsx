@@ -6,9 +6,10 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSession, usePeople } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { addDays, dayName, fmtDate, relativeDay, todayIL } from '@/lib/dates';
-import type { DayClosure, EventRow } from '@/lib/types';
+import type { DayClosure, EventRow, Incident } from '@/lib/types';
 import { Badge, Empty, Shell, Spinner } from '@/components/ui';
 import { EventCard } from '@/components/EventCard';
+import { IncidentCard } from '@/components/IncidentCard';
 
 const REASONS: Record<string, string> = { weather: 'מזג אוויר', holiday: 'חג', alarms: 'אזעקות', other: 'אחר' };
 
@@ -22,16 +23,22 @@ function SitePage() {
   const [date, setDate] = useState(params.get('date') || today);
   const [events, setEvents] = useState<EventRow[] | null>(null);
   const [closure, setClosure] = useState<DayClosure | null>(null);
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [openIncidents, setOpenIncidents] = useState(0);
 
   const load = useCallback(async () => {
     if (!siteId) return;
     setEvents(null);
-    const [ev, cl] = await Promise.all([
+    const [ev, cl, inc, open] = await Promise.all([
       supabase.from('events').select('*').eq('site_id', siteId).eq('work_date', date).is('deleted_at', null).order('event_time'),
       supabase.from('day_closures').select('*').eq('site_id', siteId).eq('work_date', date).maybeSingle(),
+      supabase.from('incidents').select('*').eq('site_id', siteId).eq('work_date', date).order('created_at'),
+      supabase.from('incidents').select('id', { count: 'exact', head: true }).eq('site_id', siteId).neq('status', 'closed'),
     ]);
     setEvents((ev.data as EventRow[]) || []);
     setClosure(cl.data as DayClosure | null);
+    setIncidents((inc.data as Incident[]) || []);
+    setOpenIncidents(open.count || 0);
   }, [siteId, date]);
 
   useEffect(() => { if (!loading) load(); }, [load, loading]);
@@ -85,6 +92,14 @@ function SitePage() {
             <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">דיווח על יום קודם יסומן &quot;דווח באיחור&quot;.</div>
           )}
 
+          {openIncidents > 0 && (
+            <Link href="/incidents/" className="card flex items-center gap-3 border-2 border-red-200 bg-red-50 py-3">
+              <span className="text-2xl">⚠️</span>
+              <span className="flex-1 font-bold text-red-800">{openIncidents} חריגים פתוחים באתר</span>
+              <span>←</span>
+            </Link>
+          )}
+
           {reportable && (
             <section>
               <h2 className="mb-2 px-1 text-sm font-bold text-slate-500">דיווח חדש</h2>
@@ -101,6 +116,11 @@ function SitePage() {
                   <span className="text-3xl">📝</span>
                   <span className="text-sm font-semibold">הערה כללית</span>
                 </Link>
+                <Link href={`/incident/new/?site=${siteId}&date=${date}`}
+                  className="flex aspect-[1/0.9] flex-col items-center justify-center gap-1 rounded-2xl border-2 border-red-200 bg-red-50 p-2 text-center shadow-sm active:scale-95">
+                  <span className="text-3xl">⚠️</span>
+                  <span className="text-sm font-semibold text-red-800">חריג</span>
+                </Link>
               </div>
             </section>
           )}
@@ -110,8 +130,9 @@ function SitePage() {
               <h2 className="text-sm font-bold text-slate-500">מה דווח {relativeDay(date) === 'היום' ? 'היום' : `ב-${fmtDate(date)}`}</h2>
               {missingDocs > 0 && <Badge color="red">{missingDocs} תעודות חסרות</Badge>}
             </div>
-            {events === null ? <Spinner /> : events.length === 0 ? <Empty>עוד לא דווח כלום ביום הזה</Empty> : (
+            {events === null ? <Spinner /> : events.length === 0 && incidents.length === 0 ? <Empty>עוד לא דווח כלום ביום הזה</Empty> : (
               <div className="space-y-2">
+                {incidents.map((i) => <IncidentCard key={i.id} i={i} supplierName={i.supplier_id ? supMap[i.supplier_id]?.name : undefined} />)}
                 {events.map((e) => (
                   <EventCard key={e.id} e={e} type={typeMap[e.type_key]} supplier={e.supplier_id ? supMap[e.supplier_id] : undefined}
                     reporter={people[e.reported_by]} />

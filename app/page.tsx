@@ -60,12 +60,18 @@ export default function Home() {
         ))}
       </div>
 
+      {!isPM && mySites.length > 0 && (
+        <div className="grid grid-cols-2 gap-2">
+          <Link href="/incidents/" className="card flex items-center gap-2 py-3 font-bold"><span className="text-2xl">⚠️</span> חריגים</Link>
+          <Link href="/samples/" className="card flex items-center gap-2 py-3 font-bold"><span className="text-2xl">🧪</span> דגימות</Link>
+        </div>
+      )}
+
       {reportSites.length > 0 && !isPM && (
-        <Link href="/reports/" className="card flex items-center gap-3">
-          <span className="text-3xl">📑</span>
-          <div className="flex-1 text-lg font-bold">דוחות וסיכומים</div>
-          <span className="text-slate-400">←</span>
-        </Link>
+        <div className="grid grid-cols-2 gap-2">
+          <Link href="/summary/" className="card flex items-center gap-2 py-3 font-bold"><span className="text-2xl">📊</span> סיכומים</Link>
+          <Link href="/reports/" className="card flex items-center gap-2 py-3 font-bold"><span className="text-2xl">📑</span> דוחות</Link>
+        </div>
       )}
 
       {archive.length > 0 && (
