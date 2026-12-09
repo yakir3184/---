@@ -1,6 +1,6 @@
 // שומר את מסכי האפליקציה בטלפון כדי שייפתחו מהר גם בקליטה חלשה.
 // הנתונים עצמם (דיווחים, תמונות) תמיד הולכים לשרת. עבודה מלאה בלי קליטה – בשלב 2.
-const CACHE = 'worklog-v1';
+const CACHE = 'worklog-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
