@@ -43,7 +43,7 @@ function Logo() {
   const [ok, setOk] = useState(true);
   if (!ok) return null;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src="/logo.png" alt="לוגו" className="h-9 w-auto max-w-24 shrink-0 rounded bg-white/95 object-contain p-0.5" onError={() => setOk(false)} />;
+  return <img src="/logo.png" alt="לוגו" className="h-10 w-auto max-w-24 shrink-0 object-contain" onError={() => setOk(false)} />;
 }
 
 export function Shell({

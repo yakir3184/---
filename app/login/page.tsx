@@ -57,7 +57,8 @@ export default function LoginPage() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-5">
       <div className="mb-8 text-center">
-        <div className="mb-2 text-5xl">🏗️</div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo-blue.png" alt="שנהבחן יזמות ובנייה" className="mx-auto mb-4 h-28 w-auto" />
         <h1 className="text-2xl font-bold text-brand">יומן עבודה</h1>
         <p className="text-slate-500">דיווח מהשטח, במקום אחד</p>
       </div>
