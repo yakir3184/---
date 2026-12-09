@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { errorText, supabase } from '@/lib/supabase';
+import { errorText, lastEmail, setRememberMe, supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
 import { ErrorBox } from '@/components/ui';
 
@@ -12,6 +12,9 @@ export default function LoginPage() {
   const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(true);
+  // המייל של הכניסה הקודמת ממולא מראש
+  useEffect(() => { const m = lastEmail(); if (m) setEmail((cur) => cur || m); }, []);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,6 +34,7 @@ export default function LoginPage() {
       if (mode === 'login') {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
+        setRememberMe(remember, email.trim());
       } else if (mode === 'signup') {
         if (!name.trim()) throw new Error('צריך למלא שם מלא');
         const { data, error } = await supabase.auth.signUp({
@@ -39,6 +43,7 @@ export default function LoginPage() {
           options: { data: { full_name: name.trim(), phone: phone.trim() } },
         });
         if (error) throw error;
+        setRememberMe(true, email.trim());
         if (!data.session) setInfo('נשלח אליך מייל לאימות הכתובת. אחרי האימות, היכנס עם המייל והסיסמה.');
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
@@ -89,15 +94,21 @@ export default function LoginPage() {
         )}
         <div>
           <label className="label">מייל</label>
-          <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" dir="ltr" required />
+          <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} name="email" id="email" autoComplete={mode === 'forgot' ? 'email' : 'username'} dir="ltr" required />
         </div>
         {mode !== 'forgot' && (
           <div>
             <label className="label">סיסמה</label>
-            <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+            <input className="input" type="password" name="password" id="password" value={password} onChange={(e) => setPassword(e.target.value)}
               autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} dir="ltr" minLength={6} required />
             {mode === 'signup' && <p className="mt-1 text-xs text-slate-500">לפחות 6 תווים</p>}
           </div>
+        )}
+        {mode === 'login' && (
+          <label className="flex items-center gap-3 py-1 text-base">
+            <input type="checkbox" className="h-6 w-6 accent-brand" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            <span>זכור אותי <span className="text-sm text-slate-500">(להישאר מחובר בטלפון הזה)</span></span>
+          </label>
         )}
         <ErrorBox error={error} />
         {info && <div className="rounded-xl bg-green-50 p-3 text-green-800">{info}</div>}

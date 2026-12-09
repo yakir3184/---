@@ -51,7 +51,8 @@ try {
   // ---------- מנהל עבודה נרשם וממתין ----------
   const fmCtx = await browser.newContext({ ...phone, locale: 'he-IL' });
   await fmCtx.grantPermissions([]);
-  const fm = await signup(fmCtx, `fm${run}@test.local`, 'משה מנהל עבודה');
+  const fmEmail = `fm${run}@test.local`;
+  const fm = await signup(fmCtx, fmEmail, 'משה מנהל עבודה');
   await fm.getByRole('heading', { name: 'ממתין לאישור' }).waitFor();
   await shot(fm, 'foreman-pending');
 
@@ -216,6 +217,33 @@ try {
   const totalRow = ws.getSheetValues().find((r) => r && r[1] === 'סה"כ');
   assert.equal(totalRow[8], 12);
   console.log('✔ Excel export: sheet per supplier, RTL, totals', names.join(' | '));
+
+  // ---------- זכור אותי ----------
+  for (const remember of [true, false]) {
+    const c1 = await browser.newContext({ ...phone, locale: 'he-IL' });
+    const p1 = await c1.newPage();
+    await p1.goto(`${BASE}/login/`);
+    await p1.locator('input[type=email]').fill(fmEmail);
+    await p1.locator('input[type=password]').fill('Test-123456');
+    if (!remember) await p1.getByRole('checkbox').uncheck();
+    await p1.locator('form').getByRole('button', { name: 'כניסה' }).click();
+    await p1.getByText('האתרים שלי').waitFor();
+    if (remember) await shot(p1, 'logged-in');
+    // סוגרים את האפליקציה ופותחים מחדש (זיכרון קבוע נשאר, זיכרון זמני נמחק)
+    const state = await c1.storageState();
+    await c1.close();
+    const c2 = await browser.newContext({ ...phone, locale: 'he-IL', storageState: state });
+    const p2 = await c2.newPage();
+    await p2.goto(`${BASE}/`);
+    if (remember) {
+      await p2.getByText('האתרים שלי').waitFor();
+      await p2.goto(`${BASE}/login/`);
+    } else {
+      await p2.waitForURL(/\/login\//);
+    }
+    await c2.close();
+    console.log(remember ? '✔ remember me: still logged in after reopening' : '✔ without remember me: logged out after reopening');
+  }
 
   // ---------- משתמש חסום ----------
   console.log('\nE2E passed. Screenshots in', OUT);
