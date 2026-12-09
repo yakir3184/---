@@ -38,6 +38,14 @@ function Bell() {
 }
 
 /** מסגרת עמוד: כותרת עליונה + בדיקת הרשאה */
+/** לוגו החברה בקטן בראש כל דף (הקובץ: public/logo.png). אם אין קובץ – לא מוצג כלום */
+function Logo() {
+  const [ok, setOk] = useState(true);
+  if (!ok) return null;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/logo.png" alt="לוגו" className="h-9 w-auto max-w-24 shrink-0 rounded bg-white/95 object-contain p-0.5" onError={() => setOk(false)} />;
+}
+
 export function Shell({
   title, subtitle, back, children, pmOnly, footer,
 }: {
@@ -79,6 +87,7 @@ export function Shell({
             {subtitle && <div className="truncate text-xs text-white/80">{subtitle}</div>}
           </div>
           {session && profile?.status === 'active' && <Bell />}
+          <Logo />
         </div>
       </header>
       <main className="flex-1 space-y-4 p-3 pb-44">{body}</main>

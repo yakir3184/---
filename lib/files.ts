@@ -88,3 +88,30 @@ export async function signedUrls(paths: string[], seconds = 3600): Promise<Recor
   for (const d of data || []) if (d.signedUrl && d.path) out[d.path] = d.signedUrl;
   return out;
 }
+
+// ---------- תמונות הדמיה של אתרים ----------
+const SITE_BUCKET = 'site-images';
+
+/** מעלה תמונת הדמיה לאתר (דחוסה) ומחזיר את הנתיב לשמירה ב-sites.image_path */
+export async function uploadSiteImage(siteId: string, file: File): Promise<string> {
+  const blob = await compressImage(file, 900, 0.8);
+  const path = `${siteId}/${uuid()}.jpg`;
+  const { error } = await supabase.storage.from(SITE_BUCKET).upload(path, blob, { contentType: blob.type || 'image/jpeg' });
+  if (error) throw error;
+  return path;
+}
+
+export async function removeSiteImage(path: string): Promise<void> {
+  await supabase.storage.from(SITE_BUCKET).remove([path]);
+}
+
+const siteUrlCache: Record<string, string> = {};
+/** כתובות לתצוגה לתמונות האתרים (נשמרות בזיכרון כדי שלא ייטענו מחדש בכל מעבר מסך) */
+export async function siteImageUrls(paths: string[]): Promise<Record<string, string>> {
+  const need = paths.filter((p) => p && !siteUrlCache[p]);
+  if (need.length) {
+    const { data } = await supabase.storage.from(SITE_BUCKET).createSignedUrls(need, 60 * 60 * 24);
+    for (const d of data || []) if (d.signedUrl && d.path) siteUrlCache[d.path] = d.signedUrl;
+  }
+  return Object.fromEntries(paths.filter((p) => siteUrlCache[p]).map((p) => [p, siteUrlCache[p]]));
+}

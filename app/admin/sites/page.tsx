@@ -6,6 +6,7 @@ import { errorText, supabase } from '@/lib/supabase';
 import { fmtDate, todayIL } from '@/lib/dates';
 import type { Site } from '@/lib/types';
 import { Badge, ErrorBox, Shell } from '@/components/ui';
+import { SiteImageEditor, SiteThumb } from '@/components/SiteImage';
 
 export default function SitesPage() {
   const { sites, reload } = useSession();
@@ -35,6 +36,7 @@ export default function SitesPage() {
 function SiteRow({ s, onEdit }: { s: Site; onEdit: () => void }) {
   return (
     <button className="card flex w-full items-center gap-3 text-right" onClick={onEdit}>
+      <SiteThumb site={s} size={48} />
       <div className="flex-1">
         <div className="font-bold">{s.name}</div>
         <div className="text-sm text-slate-500">{[s.address, s.city].filter(Boolean).join(', ')}{s.start_date && ` · התחלה ${fmtDate(s.start_date)}`}</div>
@@ -123,6 +125,9 @@ function SiteEditor({ site, onDone }: { site: Site | null; onDone: () => void })
           <div><label className="label">עיר</label><input className="input" value={city} onChange={(e) => setCity(e.target.value)} /></div>
         </div>
         <div><label className="label">תאריך התחלה</label><input type="date" dir="ltr" className="input" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
+      </div>
+      <div className="card">
+        {site ? <SiteImageEditor site={site} /> : <div className="text-sm text-slate-500">🖼️ תמונת הדמיה של הבניין – אפשר להוסיף אחרי פתיחת האתר.</div>}
       </div>
       <div className="card space-y-4">
         <ListEditor label="קומות" value={floors} onChange={setFloors} />

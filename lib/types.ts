@@ -22,6 +22,7 @@ export interface Site {
   floors: string[];
   elements: string[];
   closed_at: string | null;
+  image_path?: string | null;
 }
 
 export interface SiteAccess {

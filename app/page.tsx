@@ -6,6 +6,7 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { todayIL } from '@/lib/dates';
 import { Badge, Empty, Shell } from '@/components/ui';
+import { SiteThumb } from '@/components/SiteImage';
 
 export default function Home() {
   const { profile, sites, isPM, reportSites, canReport, signOut, loading } = useSession();
@@ -45,7 +46,7 @@ export default function Home() {
       <div className="space-y-3">
         {mySites.map((s) => (
           <Link key={s.id} href={`/site/?id=${s.id}`} className="card flex items-center gap-3 active:bg-slate-50">
-            <span className="text-3xl">🏢</span>
+            <SiteThumb site={s} />
             <div className="flex-1">
               <div className="text-xl font-bold">{s.name}</div>
               <div className="mt-1 flex flex-wrap gap-1.5">

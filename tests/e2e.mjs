@@ -66,9 +66,21 @@ try {
   await pm.getByRole('button', { name: '✓ אשר' }).click();
   await pm.getByText('פעיל').first().waitFor();
 
+  // ---------- מנהל הפרויקט מוסיף תמונת הדמיה לאתר ----------
+  const render = path.join(OUT, 'render.png');
+  await pm.screenshot({ path: render });
+  await pm.goto(`${BASE}/admin/sites/`);
+  await pm.getByRole('button', { name: /מוהליבר 3/ }).click();
+  await pm.locator('input[type=file][accept="image/*"]').setInputFiles(render);
+  await pm.getByRole('button', { name: /החלף תמונה/ }).waitFor();
+  await pm.locator('img[alt="מוהליבר 3"]').waitFor();
+  await shot(pm, 'site-image-editor');
+  console.log('✔ PM added a rendering image to a site');
+
   // ---------- מנהל העבודה מדווח בטון עם תעודה ----------
   await fm.getByRole('button', { name: 'בדוק שוב' }).click();
   await fm.getByText('האתרים שלי').waitFor();
+  await fm.locator('img[alt="מוהליבר 3"]').waitFor();
   await shot(fm, 'foreman-home');
   const t0 = Date.now();
   await fm.getByText('מוהליבר 3').click();
