@@ -1,0 +1,24 @@
+{
+  "name": "whatsapp-claude",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MCP server that connects Claude to a personal WhatsApp account",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "setup": "node src/setup.js",
+    "status": "node src/setup.js status",
+    "stop": "node src/setup.js stop",
+    "unlink": "node src/setup.js unlink",
+    "test": "node --test --test-timeout=60000 test/*.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "baileys": "^7.3.0",
+    "pino": "^10.4.0",
+    "qrcode": "^1.5.4",
+    "zod": "^4.6.7"
+  }
+}
