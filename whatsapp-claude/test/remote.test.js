@@ -13,7 +13,7 @@ const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
 
 async function start(t, { store = new Store(':memory:'), password = PASSWORD } = {}) {
   const paired = [];
-  const whatsapp = { state: 'needs_link', pair: async n => { paired.push(n); whatsapp.state = 'scan_qr'; return 'ABCD1234'; } };
+  const whatsapp = { state: 'needs_link', settle: async () => {}, pair: async n => { paired.push(n); whatsapp.state = 'scan_qr'; return 'ABCD1234'; } };
   // The port must be known before the app is built, because its address is part of the sign-in.
   const probe = (await import('node:http')).createServer().listen(0, '127.0.0.1');
   await once(probe, 'listening');

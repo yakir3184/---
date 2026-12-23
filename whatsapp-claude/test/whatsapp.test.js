@@ -136,3 +136,14 @@ test('pairs by code, and an unfinished pairing does not count as a login', async
   await emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 408 } } } });
   assert.equal(wa.state, 'needs_link');
 });
+
+test('after waking up, waits for the messages that piled up', async t => {
+  const { wa, emit } = await connected(t);
+  let done = false;
+  const settled = wa.settle(5000).then(() => { done = true; });
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(done, false);
+  await emit('connection.update', { receivedPendingNotifications: true });
+  await settled;
+  assert.equal(done, true);
+});

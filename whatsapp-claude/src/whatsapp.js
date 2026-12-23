@@ -15,6 +15,7 @@ export class WhatsApp {
     this.state = 'needs_link';
     this.qr = null;
     this.failures = 0;
+    this.caughtUp = false;
     this.stopped = false;
   }
 
@@ -78,7 +79,8 @@ export class WhatsApp {
 
     on('creds.update', saveCreds);
 
-    on('connection.update', async ({ connection, qr, lastDisconnect }) => {
+    on('connection.update', async ({ connection, qr, lastDisconnect, receivedPendingNotifications }) => {
+      if (receivedPendingNotifications !== undefined) this.caughtUp = receivedPendingNotifications;
       if (qr) {
         this.state = 'scan_qr';
         this.qr = qr;
@@ -94,6 +96,7 @@ export class WhatsApp {
       }
       if (connection === 'close') {
         this.qr = null;
+        this.caughtUp = false;
         this.sock = null;
         const code = lastDisconnect?.error?.output?.statusCode;
         this.logger.warn({ code }, 'connection closed');
@@ -180,6 +183,14 @@ export class WhatsApp {
       logger: this.logger,
       reuploadRequest: this.sock.updateMediaMessage,
     });
+  }
+
+  /** Wait, within reason, until messages that arrived while this server slept are in the store. */
+  async settle(ms = 25_000) {
+    const until = Date.now() + ms;
+    while (Date.now() < until && (this.state === 'connecting' || (this.state === 'connected' && !this.caughtUp))) {
+      await new Promise(r => setTimeout(r, 200));
+    }
   }
 
   /** Link without a second screen: returns a code to type into WhatsApp on the phone itself. */

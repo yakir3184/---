@@ -11,6 +11,7 @@ import { AUTH_DIR, DB_FILE, ensureDataDir } from './config.js';
 import { buildMcpServer } from './mcp-server.js';
 import { OAuth, samePassword } from './oauth.js';
 import { codePage, donePage, linkForm, loginPage, messagePage } from './pages.js';
+import { Snapshots } from './snapshot.js';
 import { Store } from './store.js';
 import { createTools } from './tools.js';
 import { WhatsApp } from './whatsapp.js';
@@ -93,7 +94,10 @@ export function createApp({ store, whatsapp, password, baseUrl, logger }) {
   });
   app.post('/mcp', auth, express.json({ limit: '1mb' }), async (req, res) => {
     // Stateless: each request gets its own server, so a restart does not break Claude's connection.
-    const server = buildMcpServer(async (name, args) => tools[name](args));
+    const server = buildMcpServer(async (name, args) => {
+      await whatsapp.settle();
+      return tools[name](args);
+    });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => server.close());
     await server.connect(transport);
@@ -108,29 +112,47 @@ export function createApp({ store, whatsapp, password, baseUrl, logger }) {
   return app;
 }
 
-function main() {
-  const { SERVER_PASSWORD: password = '', PUBLIC_URL, RENDER_EXTERNAL_HOSTNAME, PORT = '10000' } = process.env;
+async function main() {
+  const { SERVER_PASSWORD: password = '', PUBLIC_URL, RENDER_EXTERNAL_HOSTNAME, PORT = '10000', DATABASE_URL, DATA_KEY = '' } = process.env;
   const baseUrl = PUBLIC_URL || (RENDER_EXTERNAL_HOSTNAME && `https://${RENDER_EXTERNAL_HOSTNAME}`);
   if (password.length < 16) throw new Error('Set SERVER_PASSWORD to at least 16 characters.');
   if (!baseUrl) throw new Error('Set PUBLIC_URL to the public https address of this server.');
+  if (DATABASE_URL && DATA_KEY.length < 16) throw new Error('Set DATA_KEY to at least 16 characters.');
+  // Without this, a free server would forget the WhatsApp login each time it sleeps.
+  if (process.env.RENDER && !DATABASE_URL && !process.env.HAS_DISK) throw new Error('Set DATABASE_URL to a Postgres address, or HAS_DISK=1 if a disk is attached.');
   ensureDataDir();
   const logger = pino({ level: 'warn' });
+  const snapshots = DATABASE_URL && new Snapshots({
+    url: DATABASE_URL, key: DATA_KEY, dbFile: DB_FILE, authDir: AUTH_DIR, logger, onTakeover: () => whatsapp.stop(),
+  });
+  await snapshots?.restore();
   const store = new Store(DB_FILE);
   const whatsapp = new WhatsApp({ store, authDir: AUTH_DIR, logger });
-  const server = createApp({ store, whatsapp, password, baseUrl, logger }).listen(Number(PORT), '0.0.0.0', err => {
+  const app = createApp({ store, whatsapp, password, baseUrl, logger });
+  snapshots?.start(store);
+  const server = app.listen(Number(PORT), '0.0.0.0', err => {
     if (err) throw err;
     console.log(`Ready at ${baseUrl}`);
     whatsapp.start();
   });
+  let stopping;
   const shutdown = async () => {
-    setTimeout(() => process.exit(1), 5000).unref();
+    if (stopping) return;
+    stopping = true;
+    setTimeout(() => process.exit(1), 25_000).unref();
     server.close();
-    await whatsapp.stop();
-    store.close();
-    process.exit(0);
+    try {
+      await whatsapp.stop();
+      await snapshots?.stop();
+      store.close();
+      process.exit(0);
+    } catch (err) {
+      logger.error({ err }, 'could not save before stopping');
+      process.exit(1);
+    }
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main();
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) await main();
