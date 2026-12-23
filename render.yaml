@@ -1,0 +1,25 @@
+# Hosts whatsapp-claude, so that Claude on a phone can use it without a computer.
+services:
+  - type: web
+    name: whatsapp-claude
+    runtime: node
+    plan: starter
+    region: frankfurt
+    rootDir: whatsapp-claude
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: SERVER_PASSWORD
+        generateValue: true
+      - key: WHATSAPP_CLAUDE_DIR
+        value: /var/data/whatsapp-claude
+      - key: TZ
+        value: Asia/Jerusalem
+      - key: NODE_VERSION
+        value: 22.24.0

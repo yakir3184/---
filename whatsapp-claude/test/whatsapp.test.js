@@ -18,7 +18,7 @@ const inbound = (id, message, key = {}) => ({
 async function connected(t) {
   const authDir = mkdtempSync(join(tmpdir(), 'wa-test-'));
   t.after(() => rmSync(authDir, { recursive: true, force: true }));
-  writeFileSync(join(authDir, 'creds.json'), JSON.stringify({ me: { id: '1@s.whatsapp.net' } }));
+  writeFileSync(join(authDir, 'creds.json'), JSON.stringify({ me: { id: '1@s.whatsapp.net' }, account: {} }));
   const sent = [];
   const sock = {
     ev: new EventEmitter(),
@@ -114,4 +114,25 @@ test('reconnects after a drop, but not after a logout or a takeover', async t =>
     assert.equal(wa.state, state);
     await assert.rejects(tools.send_message({ chat_id: DAN, chat_name: '~Dan (+972501111111)', text: 'x' }), /Nothing was sent/);
   }
+});
+
+test('pairs by code, and an unfinished pairing does not count as a login', async t => {
+  const { wa, emit: emitOld } = await connected(t);
+  await emitOld('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 401 } } } });
+  assert.equal(wa.state, 'needs_link');
+  let creds;
+  const ev = new EventEmitter();
+  const emit = async (event, data) => { ev.emit(event, data); await new Promise(r => setImmediate(r)); };
+  const make = wa.createSocket;
+  wa.createSocket = config => {
+    creds = config.auth.creds;
+    return Object.assign({}, make(config), { ev, requestPairingCode: async phone => { creds.me = { id: phone }; return 'ABCD1234'; } });
+  };
+  const pairing = wa.pair('972501234567');
+  while (!creds) await new Promise(r => setTimeout(r, 20));
+  await new Promise(r => setImmediate(r));
+  await emit('connection.update', { qr: 'x' });
+  assert.equal(await pairing, 'ABCD1234');
+  await emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 408 } } } });
+  assert.equal(wa.state, 'needs_link');
 });

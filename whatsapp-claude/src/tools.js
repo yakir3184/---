@@ -4,7 +4,7 @@ const SEND_LIMIT = { count: 15, windowMs: 10 * 60_000 };
 const when = ts => new Date(ts * 1000).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
 
 /** The tools as Claude sees them. Every method takes checked arguments and returns plain data. */
-export function createTools({ store, whatsapp }) {
+export function createTools({ store, whatsapp, linkHelp = 'Run "npm run setup" in the whatsapp-claude folder and scan the QR code.' }) {
   let sentAt = [];
 
   const message = m => ({
@@ -37,8 +37,8 @@ export function createTools({ store, whatsapp }) {
     status: () => ({
       state: whatsapp.state,
       now: when(Date.now() / 1000),
-      ...(whatsapp.state === 'needs_link' && { fix: 'Run "npm run setup" in the whatsapp-claude folder and scan the QR code.' }),
-      ...(whatsapp.state === 'replaced' && { fix: 'Another program uses the same login. Close it, then run "npm run setup".' }),
+      ...(whatsapp.state === 'needs_link' && { fix: linkHelp }),
+      ...(whatsapp.state === 'replaced' && { fix: 'Another program uses the same login. Close it and restart this service.' }),
     }),
 
     list_chats: ({ query, kind, waiting_only, hidden, days, limit }) => ({

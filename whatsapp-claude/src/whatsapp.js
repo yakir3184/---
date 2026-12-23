@@ -23,10 +23,12 @@ export class WhatsApp {
     clearTimeout(this.retry);
     this.starting = true;
     try {
-      const { state, saveCreds } = await useMultiFileAuthState(this.authDir);
-      if (!state.creds.me && !link) {
-        this.state = 'needs_link';
-        return;
+      let { state, saveCreds } = await useMultiFileAuthState(this.authDir);
+      // "account" exists only once the phone approved; "me" is already set while a pairing code waits.
+      if (!state.creds.account) {
+        this.forgetLogin();
+        if (!link) return;
+        ({ state, saveCreds } = await useMultiFileAuthState(this.authDir));
       }
       this.state = 'connecting';
       // An outdated client version is refused; without an answer, fall back to the one Baileys ships.
@@ -97,7 +99,7 @@ export class WhatsApp {
         this.logger.warn({ code }, 'connection closed');
         if (code === DisconnectReason.loggedOut) this.forgetLogin();
         else if (code === DisconnectReason.connectionReplaced) this.state = 'replaced';
-        else if (creds.me) this.reconnectLater();
+        else if (creds.account) this.reconnectLater();
         else this.state = 'needs_link';
       }
     });
@@ -178,6 +180,16 @@ export class WhatsApp {
       logger: this.logger,
       reuploadRequest: this.sock.updateMediaMessage,
     });
+  }
+
+  /** Link without a second screen: returns a code to type into WhatsApp on the phone itself. */
+  async pair(phone) {
+    if (this.state === 'connected') throw new Error('וואטסאפ כבר מחובר.');
+    await this.start({ link: true });
+    // The code can be requested once WhatsApp offers to link, which shows as a QR code.
+    for (let i = 0; i < 100 && this.state === 'connecting'; i++) await new Promise(r => setTimeout(r, 200));
+    if (this.state !== 'scan_qr') throw new Error('אין תשובה מוואטסאפ. נסה שוב בעוד דקה.');
+    return this.sock.requestPairingCode(phone);
   }
 
   forgetLogin() {
